@@ -1,0 +1,73 @@
+"use client";
+
+import { Calendar } from "lucide-react";
+import { Booking } from "@/app/types";
+
+type BookingGridProps = {
+  hours: number[];
+  isBadminton: boolean;
+  currentBookings: Booking[];
+};
+
+export default function BookingGrid({
+  hours,
+  isBadminton,
+  currentBookings,
+}: BookingGridProps) {
+  return (
+    <div className="flex-1 overflow-y-auto no-scrollbar px-5 pb-24 relative">
+      {isBadminton && (
+        <div className="flex ml-12 mb-4 text-center">
+          <div className="flex-1 text-[10px] font-black uppercase tracking-widest text-zinc-400">
+            Court 1
+          </div>
+          <div className="flex-1 text-[10px] font-black uppercase tracking-widest text-zinc-400 border-l border-zinc-200 dark:border-zinc-800">
+            Court 2
+          </div>
+        </div>
+      )}
+      <div className="relative border-l border-zinc-200 dark:border-zinc-800 ml-12 py-4">
+        {hours.map((hour) => (
+          <div
+            key={hour}
+            className="h-20 border-b border-zinc-100 dark:border-zinc-800/50 relative"
+          >
+            <span className="absolute -left-12 top-0 -translate-y-1/2 text-[10px] font-bold text-zinc-400 w-10 text-right">
+              {hour === 0 ? "00" : hour}:00 {hour < 12 ? "am" : "pm"}
+            </span>
+            {isBadminton && (
+              <div className="absolute inset-y-0 left-1/2 border-l border-zinc-100 dark:border-zinc-800/50" />
+            )}
+          </div>
+        ))}
+        {currentBookings.map((booking) => (
+          <div
+            key={booking.id}
+            className="absolute mx-1 bg-gradient-to-br from-lime-300 to-lime-500 dark:from-lime-600 dark:to-lime-800 rounded-2xl px-3 py-2 border-l-4 border-lime-700 shadow-xl flex flex-col justify-center overflow-hidden transition-all"
+            style={{
+              top: `${booking.startTime * 80 + 16}px`,
+              height: `${(booking.endTime - booking.startTime) * 80}px`,
+              left: isBadminton ? (booking.court === 2 ? "50%" : "0%") : "0%",
+              right: isBadminton ? (booking.court === 1 ? "50%" : "0%") : "0%",
+            }}
+          >
+            <div className="flex justify-between items-start">
+              <p className="text-[9px] font-black text-lime-900 dark:text-lime-50 uppercase tracking-tighter truncate">
+                {booking.sport}
+              </p>
+            </div>
+            <p className="text-[10px] font-black text-black dark:text-white mt-0.5">
+              ₹ {booking.amount}
+            </p>
+            <div className="mt-1 flex items-center gap-1">
+              <div className="w-1 h-1 bg-lime-900 dark:bg-lime-50 rounded-full animate-pulse" />
+              <p className="text-[8px] text-lime-900 dark:text-lime-50 font-bold uppercase">
+                Reserved
+              </p>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
