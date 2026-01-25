@@ -26,6 +26,7 @@ type Booking = {
   endTime: number;
   amount: number;
   court?: 1 | 2;
+  date: string; // YYYY-MM-DD
 };
 
 export default function Home() {
@@ -44,7 +45,22 @@ export default function Home() {
     Record<string, Booking[]>
   >({
     Football: [
-      { id: 1, sport: "Football", startTime: 10, endTime: 11, amount: 400 },
+      {
+        id: 1,
+        sport: "Football",
+        startTime: 10,
+        endTime: 11,
+        amount: 400,
+        date: "2026-01-26",
+      },
+      {
+        id: 4,
+        sport: "Football",
+        startTime: 14,
+        endTime: 15,
+        amount: 400,
+        date: "2026-01-25",
+      },
     ],
     Badminton: [
       {
@@ -54,6 +70,7 @@ export default function Home() {
         endTime: 18,
         amount: 300,
         court: 1,
+        date: "2026-01-26",
       },
       {
         id: 3,
@@ -62,6 +79,16 @@ export default function Home() {
         endTime: 20.5,
         amount: 450,
         court: 2,
+        date: "2026-01-26",
+      },
+      {
+        id: 5,
+        sport: "Badminton",
+        startTime: 0,
+        endTime: 1,
+        amount: 300,
+        court: 1,
+        date: "2026-01-24",
       },
     ],
   });
@@ -139,6 +166,8 @@ export default function Home() {
         selectedSport,
       );
       const groundKey = getGroundKey(selectedSport);
+      const today = new Date().toISOString().split("T")[0];
+
       const newB: Booking = {
         id: Date.now(),
         sport: selectedSport,
@@ -146,6 +175,7 @@ export default function Home() {
         endTime: e,
         amount: amount,
         court: groundKey === "Badminton" ? selectedCourt : undefined,
+        date: today,
       };
 
       setGroundBookings((prev) => ({
@@ -474,7 +504,43 @@ export default function Home() {
   const renderHistory = () => {
     const allBookings = Object.values(groundBookings)
       .flat()
-      .sort((a, b) => b.id - a.id);
+      .sort((a, b) => {
+        if (a.date !== b.date) return b.date.localeCompare(a.date);
+        return b.id - a.id;
+      });
+
+    const groupedBookings = allBookings.reduce(
+      (acc, booking) => {
+        if (!acc[booking.date]) acc[booking.date] = [];
+        acc[booking.date].push(booking);
+        return acc;
+      },
+      {} as Record<string, Booking[]>,
+    );
+
+    const formatDateHeader = (dateStr: string) => {
+      const date = new Date(dateStr);
+      const day = date.getDate();
+      const monthNames = [
+        "Jan",
+        "Feb",
+        "Mar",
+        "Apr",
+        "May",
+        "Jun",
+        "Jul",
+        "Aug",
+        "Sep",
+        "Oct",
+        "Nov",
+        "Dec",
+      ];
+      const month = monthNames[date.getMonth()];
+      const year = date.getFullYear();
+      const weekDays = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+      const weekDay = weekDays[date.getDay()];
+      return `${day} ${month} ${year} (${weekDay})`;
+    };
 
     return (
       <main className="max-w-md mx-auto px-5 pt-12 h-screen overflow-y-auto no-scrollbar pb-32">
@@ -490,58 +556,68 @@ export default function Home() {
             </p>
           </div>
         ) : (
-          <div className="space-y-6">
-            {allBookings.map((booking) => (
-              <div
-                key={booking.id}
-                className="bg-white dark:bg-zinc-900 rounded-[32px] p-6 shadow-sm border border-zinc-100 dark:border-zinc-800 transition-transform active:scale-98"
-              >
-                <div className="flex justify-between items-start mb-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 bg-lime-50 dark:bg-lime-900/10 rounded-2xl flex items-center justify-center">
-                      <Calendar className="w-6 h-6 text-lime-500" />
-                    </div>
-                    <div>
-                      <h3 className="font-black text-lg text-zinc-900 dark:text-white">
-                        {booking.sport} Ground
-                      </h3>
-                      <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">
-                        {booking.court
-                          ? `Court ${booking.court}`
-                          : "Single Court"}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="bg-zinc-50 dark:bg-zinc-800 px-3 py-1.5 rounded-full">
-                    <span className="text-[10px] font-black text-zinc-500 uppercase">
-                      Confirmed
-                    </span>
-                  </div>
+          <div className="space-y-10">
+            {Object.entries(groupedBookings).map(([date, bookings]) => (
+              <div key={date}>
+                <div className="flex items-center gap-4 mb-6">
+                  <h3 className="text-[11px] font-black text-zinc-400 dark:text-zinc-500 uppercase tracking-[0.2em] whitespace-nowrap">
+                    {formatDateHeader(date)}
+                  </h3>
+                  <div className="flex-1 h-px bg-zinc-200 dark:bg-zinc-800" />
                 </div>
+                <div className="space-y-5">
+                  {bookings.map((booking) => (
+                    <div
+                      key={booking.id}
+                      className="bg-white dark:bg-zinc-900 rounded-[32px] p-6 shadow-sm border border-zinc-100 dark:border-zinc-800 transition-transform active:scale-98"
+                    >
+                      <div className="flex justify-between items-start mb-4">
+                        <div className="flex items-center gap-3">
+                          <div className="w-12 h-12 bg-lime-50 dark:bg-lime-900/10 rounded-2xl flex items-center justify-center">
+                            <Calendar className="w-6 h-6 text-lime-500" />
+                          </div>
+                          <div>
+                            <h3 className="font-black text-lg text-zinc-900 dark:text-white">
+                              {booking.sport} Ground
+                            </h3>
+                            <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">
+                              {booking.court
+                                ? `Court ${booking.court}`
+                                : "Single Court"}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="bg-zinc-50 dark:bg-zinc-800 px-3 py-1.5 rounded-full">
+                          <span className="text-[10px] font-black text-zinc-500 uppercase">
+                            Confirmed
+                          </span>
+                        </div>
+                      </div>
 
-                <div className="flex justify-between items-end">
-                  <div className="flex gap-4">
-                    <div>
-                      <p className="text-[8px] font-bold text-zinc-400 uppercase mb-1">
-                        Duration
-                      </p>
-                      <p className="text-xs font-black text-zinc-800 dark:text-zinc-200">
-                        {Math.floor(booking.startTime)}:00 -{" "}
-                        {Math.floor(booking.endTime)}:00
-                      </p>
+                      <div className="flex justify-between items-end">
+                        <div className="flex gap-4">
+                          <div>
+                            <p className="text-[8px] font-bold text-zinc-400 uppercase mb-1">
+                              Duration
+                            </p>
+                            <p className="text-xs font-black text-zinc-800 dark:text-zinc-200">
+                              {Math.floor(booking.startTime)}:00 -{" "}
+                              {Math.floor(booking.endTime)}:00
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[8px] font-bold text-zinc-400 uppercase mb-1">
+                              Price
+                            </p>
+                            <p className="text-xs font-black text-zinc-800 dark:text-zinc-200">
+                              ₹{booking.amount}
+                            </p>
+                          </div>
+                        </div>
+                        <ChevronRight className="w-5 h-5 text-zinc-300" />
+                      </div>
                     </div>
-                    <div>
-                      <p className="text-[8px] font-bold text-zinc-400 uppercase mb-1">
-                        Date
-                      </p>
-                      <p className="text-xs font-black text-zinc-800 dark:text-zinc-200">
-                        Today
-                      </p>
-                    </div>
-                  </div>
-                  <p className="text-2xl font-black text-zinc-900 dark:text-white">
-                    ₹{booking.amount}
-                  </p>
+                  ))}
                 </div>
               </div>
             ))}
