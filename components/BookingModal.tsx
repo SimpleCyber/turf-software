@@ -1,6 +1,7 @@
 "use client";
 
-import { X, Calendar } from "lucide-react";
+import { X, Calendar, Loader2 } from "lucide-react";
+import { useState } from "react";
 
 type BookingModalProps = {
   selectedSport: string;
@@ -12,7 +13,7 @@ type BookingModalProps = {
   newBookingEnd: string;
   setNewBookingEnd: (time: string) => void;
   onClose: () => void;
-  onConfirm: () => void;
+  onConfirm: () => Promise<void>;
   calculateAmount: (start: string, end: string, sport: string) => number;
 };
 
@@ -29,9 +30,25 @@ export default function BookingModal({
   onConfirm,
   calculateAmount,
 }: BookingModalProps) {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleConfirm = async () => {
+    setLoading(true);
+    setError("");
+    try {
+      await onConfirm();
+    } catch (err: any) {
+      setError(err.message || "Failed to create booking");
+      setLoading(false);
+    }
+  };
+
   return (
-    <div className="fixed inset-0 bg-black/70 backdrop-blur-md z-50 flex items-end sm:items-center justify-center p-4">
-      <div className="bg-white dark:bg-zinc-950 w-full max-w-sm rounded-[40px] p-8 shadow-2xl transition-all animate-in slide-in-from-bottom duration-500">
+    <div className="fixed inset-0 bg-black/70 backdrop-blur-md z-[100] flex items-end sm:items-center justify-center p-4">
+      <div className="bg-white dark:bg-zinc-950 w-full max-w-sm rounded-[40px] p-8 shadow-2xl transition-all animate-in slide-in-from-bottom duration-500 overflow-hidden relative">
+        <div className="absolute top-0 left-0 w-full h-1 bg-lime-400 opacity-20" />
+
         <div className="flex justify-between items-center mb-8">
           <div>
             <h3 className="text-2xl font-black text-zinc-900 dark:text-white">
@@ -43,11 +60,17 @@ export default function BookingModal({
           </div>
           <button
             onClick={onClose}
-            className="bg-zinc-100 dark:bg-zinc-800 p-3 rounded-full"
+            className="bg-zinc-100 dark:bg-zinc-800 p-3 rounded-full hover:rotate-90 transition-transform"
           >
             <X className="w-5 h-5 text-zinc-400" />
           </button>
         </div>
+
+        {error && (
+          <div className="mb-6 p-4 bg-red-50 dark:bg-red-900/20 rounded-2xl text-red-600 text-xs font-bold border border-red-100 dark:border-red-900/30">
+            {error}
+          </div>
+        )}
 
         <div className="space-y-6">
           {isBadminton && (
@@ -98,10 +121,15 @@ export default function BookingModal({
           </div>
 
           <button
-            onClick={onConfirm}
-            className="w-full bg-[#d9f99d] hover:bg-lime-300 text-black font-black py-5 rounded-[24px] shadow-xl shadow-lime-400/20 active:scale-95 transition-all text-lg"
+            onClick={handleConfirm}
+            disabled={loading}
+            className="w-full bg-[#d9f99d] hover:bg-lime-300 disabled:opacity-50 text-black font-black py-5 rounded-[24px] shadow-xl shadow-lime-400/20 active:scale-95 transition-all text-lg flex items-center justify-center gap-3"
           >
-            Hold this Slot
+            {loading ? (
+              <Loader2 className="w-6 h-6 animate-spin" />
+            ) : (
+              "Hold this Slot"
+            )}
           </button>
         </div>
       </div>

@@ -14,7 +14,7 @@ export default function HistoryView({ groundBookings }: HistoryViewProps) {
     .flat()
     .sort((a, b) => {
       if (a.date !== b.date) return b.date.localeCompare(a.date);
-      return b.id - a.id;
+      return String(b.id).localeCompare(String(a.id));
     });
 
   const groupedBookings = allBookings.reduce(

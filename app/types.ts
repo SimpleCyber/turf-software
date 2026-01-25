@@ -1,11 +1,19 @@
+export type SportType = "FOOTBALL" | "CRICKET" | "BADMINTON";
+
 export type Booking = {
-  id: number;
+  id: string | number;
   sport: string;
   startTime: number; // hour (0-23)
   endTime: number;
-  amount: number;
+  amount?: number;
   court?: 1 | 2;
   date: string; // YYYY-MM-DD
+  status?: string;
+  totalAmount?: number;
+  reservationFee?: number;
+  remainingAmount?: number;
+  isRemainingPaid?: boolean;
+  userPhotoURL?: string;
 };
 
 export type Turf = {

@@ -52,18 +52,30 @@ export default function BookingGrid({
             }}
           >
             <div className="flex justify-between items-start">
-              <p className="text-[9px] font-black text-lime-900 dark:text-lime-50 uppercase tracking-tighter truncate">
+              <p className="text-[9px] font-black text-lime-900 dark:text-lime-50 uppercase tracking-tighter truncate flex-1">
                 {booking.sport}
               </p>
             </div>
+            {/* Display amount if available, otherwise show calculating */}
             <p className="text-[10px] font-black text-black dark:text-white mt-0.5">
-              ₹ {booking.amount}
+              {booking.amount ? `₹ ${booking.amount}` : "₹ -"}
             </p>
-            <div className="mt-1 flex items-center gap-1">
-              <div className="w-1 h-1 bg-lime-900 dark:bg-lime-50 rounded-full animate-pulse" />
-              <p className="text-[8px] text-lime-900 dark:text-lime-50 font-bold uppercase">
-                Reserved
-              </p>
+            <div className="mt-1 flex items-center justify-between">
+              <div className="flex items-center gap-1">
+                <div className="w-1 h-1 bg-lime-900 dark:bg-lime-50 rounded-full animate-pulse" />
+                <p className="text-[8px] text-lime-900 dark:text-lime-50 font-bold uppercase">
+                  Reserved
+                </p>
+              </div>
+              {booking.userPhotoURL && (
+                <div className="w-5 h-5 rounded-full overflow-hidden border border-lime-700 dark:border-lime-50 shrink-0">
+                  <img
+                    src={booking.userPhotoURL}
+                    alt="User"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              )}
             </div>
           </div>
         ))}

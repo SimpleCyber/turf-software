@@ -45,8 +45,8 @@ export default function BookingView({
             </h2>
             <p className="text-[10px] uppercase font-bold text-zinc-400 tracking-widest">
               {groundKey === "Football"
-                ? "Football & Cricket Ground"
-                : "Badminton Court"}
+                ? "⚽ Football & Cricket Ground"
+                : "🏸 Badminton Court"}
             </p>
           </div>
         </div>

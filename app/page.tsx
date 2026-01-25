@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Booking } from "./types";
+import { useState, useEffect } from "react";
+import { Booking, SportType } from "./types";
 import { CATEGORIES, TURFS } from "./constants";
 import BottomNav from "@/components/BottomNav";
 import HomeView from "@/components/HomeView";
@@ -9,8 +9,19 @@ import BookingView from "@/components/BookingView";
 import HistoryView from "@/components/HistoryView";
 import ProfileView from "@/components/ProfileView";
 import BookingModal from "@/components/BookingModal";
+import { useAuth } from "@/contexts/AuthContext";
+import { createBooking } from "@/services/bookingService";
+import {
+  collection,
+  query,
+  onSnapshot,
+  orderBy,
+  Timestamp,
+} from "firebase/firestore";
+import { db } from "@/lib/firebase";
 
 export default function Home() {
+  const { user, userData } = useAuth();
   const [view, setView] = useState<"home" | "booking" | "history" | "profile">(
     "home",
   );
@@ -19,61 +30,89 @@ export default function Home() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [newBookingStart, setNewBookingStart] = useState("09:00");
   const [newBookingEnd, setNewBookingEnd] = useState("10:00");
-  const [groundBookings, setGroundBookings] = useState<
-    Record<string, Booking[]>
-  >({
-    Football: [
-      {
-        id: 1,
-        sport: "Football",
-        startTime: 10,
-        endTime: 11,
-        amount: 400,
-        date: "2026-01-26",
-      },
-    ],
-    Badminton: [
-      {
-        id: 2,
-        sport: "Badminton",
-        startTime: 17,
-        endTime: 18,
-        amount: 300,
-        court: 1,
-        date: "2026-01-26",
-      },
-    ],
-  });
+  const [groundBookings, setGroundBookings] = useState<Record<string, any[]>>(
+    {},
+  );
+
+  // Real-time listener for bookings
+  useEffect(() => {
+    const q = query(collection(db, "bookings"), orderBy("startTime", "desc"));
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const bookings = snapshot.docs.map((doc) => {
+        const data = doc.data() as any;
+        return {
+          id: doc.id,
+          ...data,
+          // Convert Firestore Timestamps to our simplified hour format for the UI to consume
+          startTime:
+            data.startTime.toDate().getHours() +
+            data.startTime.toDate().getMinutes() / 60,
+          endTime:
+            data.endTime.toDate().getHours() +
+            data.endTime.toDate().getMinutes() / 60,
+          date: data.date,
+          sport: data.sport,
+          amount: data.totalAmount, // Map totalAmount to amount for display
+          userPhotoURL: data.userPhotoURL,
+        };
+      });
+
+      // Group by ground key
+      const grouped: Record<string, any[]> = {
+        Football: [],
+        Badminton: [],
+      };
+
+      bookings.forEach((b) => {
+        const gk = b.sport === "Badminton" ? "Badminton" : "Football";
+        grouped[gk].push(b);
+      });
+
+      setGroundBookings(grouped);
+    });
+
+    return () => unsubscribe();
+  }, []);
 
   const getGroundKey = (s: string) =>
     s === "Cricket" || s === "Football" ? "Football" : "Badminton";
 
-  const handleAddBooking = () => {
-    const s =
-      parseInt(newBookingStart.split(":")[0]) +
-      parseInt(newBookingStart.split(":")[1]) / 60;
-    const e =
-      parseInt(newBookingEnd.split(":")[0]) +
-      parseInt(newBookingEnd.split(":")[1]) / 60;
-    if (e > s) {
-      const gK = getGroundKey(selectedSport);
-      const newB: Booking = {
-        id: Date.now(),
-        sport: selectedSport,
-        startTime: s,
-        endTime: e,
-        amount: Math.max(
-          0,
-          (e - s) * (selectedSport === "Badminton" ? 300 : 400),
-        ),
-        court: gK === "Badminton" ? selectedCourt : undefined,
-        date: new Date().toISOString().split("T")[0],
-      };
-      setGroundBookings((prev) => ({
-        ...prev,
-        [gK]: [...(prev[gK] || []), newB],
-      }));
+  const handleAddBooking = async () => {
+    if (!user) {
+      setView("profile");
       setIsModalOpen(false);
+      return;
+    }
+
+    const startParts = newBookingStart.split(":");
+    const endParts = newBookingEnd.split(":");
+
+    const today = new Date();
+    const startDate = new Date(today);
+    startDate.setHours(parseInt(startParts[0]), parseInt(startParts[1]), 0, 0);
+
+    const endDate = new Date(today);
+    endDate.setHours(parseInt(endParts[0]), parseInt(endParts[1]), 0, 0);
+
+    if (endDate <= startDate) {
+      throw new Error("End time must be after start time");
+    }
+
+    const { success, error } = await createBooking(
+      user.uid,
+      userData?.name || user.phoneNumber || "User",
+      user.phoneNumber || "",
+      selectedSport.toUpperCase() as SportType,
+      startDate,
+      endDate,
+      userData?.photoURL,
+    );
+
+    if (success) {
+      setIsModalOpen(false);
+      setView("history");
+    } else {
+      throw new Error(error);
     }
   };
 
@@ -95,7 +134,13 @@ export default function Home() {
           selectedSport={selectedSport}
           groundBookings={groundBookings}
           onBack={() => setView("home")}
-          onOpenModal={() => setIsModalOpen(true)}
+          onOpenModal={() => {
+            if (!user) {
+              setView("profile");
+            } else {
+              setIsModalOpen(true);
+            }
+          }}
           getGroundKey={getGroundKey}
         />
       )}
