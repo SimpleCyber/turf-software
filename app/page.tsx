@@ -5,7 +5,7 @@ import {
   Search,
   MapPin,
   Home as HomeIcon,
-  Map as MapIcon,
+  Clock,
   User,
   Star,
   Flame,
@@ -13,6 +13,9 @@ import {
   Plus,
   X,
   Calendar,
+  Mail,
+  Phone,
+  Camera,
 } from "lucide-react";
 import { useState } from "react";
 
@@ -22,12 +25,15 @@ type Booking = {
   startTime: number; // hour (0-23)
   endTime: number;
   amount: number;
+  court?: 1 | 2;
 };
 
 export default function Home() {
-  const [view, setView] = useState<"home" | "booking">("home");
-  const [activeTab, setActiveTab] = useState("home");
+  const [view, setView] = useState<"home" | "booking" | "history" | "profile">(
+    "home",
+  );
   const [selectedSport, setSelectedSport] = useState("Football");
+  const [selectedCourt, setSelectedCourt] = useState<1 | 2>(1);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   // Modal state
@@ -41,7 +47,22 @@ export default function Home() {
       { id: 1, sport: "Football", startTime: 10, endTime: 11, amount: 400 },
     ],
     Badminton: [
-      { id: 2, sport: "Badminton", startTime: 17, endTime: 18, amount: 300 },
+      {
+        id: 2,
+        sport: "Badminton",
+        startTime: 17,
+        endTime: 18,
+        amount: 300,
+        court: 1,
+      },
+      {
+        id: 3,
+        sport: "Badminton",
+        startTime: 19,
+        endTime: 20.5,
+        amount: 450,
+        court: 2,
+      },
     ],
   });
 
@@ -124,7 +145,9 @@ export default function Home() {
         startTime: s,
         endTime: e,
         amount: amount,
+        court: groundKey === "Badminton" ? selectedCourt : undefined,
       };
+
       setGroundBookings((prev) => ({
         ...prev,
         [groundKey]: [...(prev[groundKey] || []), newB],
@@ -134,7 +157,7 @@ export default function Home() {
   };
 
   const renderHome = () => (
-    <main className="max-w-md mx-auto px-5 pt-8 h-screen overflow-y-auto no-scrollbar">
+    <main className="max-w-md mx-auto px-5 pt-8 h-screen overflow-y-auto no-scrollbar pb-32">
       {/* Search Bar */}
       <div className="relative mb-8">
         <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none">
@@ -243,6 +266,7 @@ export default function Home() {
     const hours = Array.from({ length: 24 }, (_, i) => i);
     const groundKey = getGroundKey(selectedSport);
     const currentBookings = groundBookings[groundKey] || [];
+    const isBadminton = groundKey === "Badminton";
 
     return (
       <main className="max-w-md mx-auto pt-8 h-screen flex flex-col no-scrollbar">
@@ -253,7 +277,7 @@ export default function Home() {
               onClick={() => setView("home")}
               className="w-10 h-10 bg-white dark:bg-zinc-900 rounded-full flex items-center justify-center shadow-sm"
             >
-              <ChevronRight className="w-5 h-5 rotate-180" />
+              <ChevronRight className="w-5 h-5 rotate-180 text-black dark:text-white" />
             </button>
             <div>
               <h2 className="text-2xl font-black text-zinc-900 dark:text-white leading-tight">
@@ -276,6 +300,16 @@ export default function Home() {
 
         {/* Slot Grid */}
         <div className="flex-1 overflow-y-auto no-scrollbar px-5 pb-24 relative">
+          {isBadminton && (
+            <div className="flex ml-12 mb-4 text-center">
+              <div className="flex-1 text-[10px] font-black uppercase tracking-widest text-zinc-400">
+                Court 1
+              </div>
+              <div className="flex-1 text-[10px] font-black uppercase tracking-widest text-zinc-400 border-l border-zinc-200 dark:border-zinc-800">
+                Court 2
+              </div>
+            </div>
+          )}
           <div className="relative border-l border-zinc-200 dark:border-zinc-800 ml-12 py-4">
             {hours.map((hour) => (
               <div
@@ -285,6 +319,9 @@ export default function Home() {
                 <span className="absolute -left-12 top-0 -translate-y-1/2 text-[10px] font-bold text-zinc-400 w-10 text-right">
                   {hour === 0 ? "00" : hour}:00 {hour < 12 ? "am" : "pm"}
                 </span>
+                {isBadminton && (
+                  <div className="absolute inset-y-0 left-1/2 border-l border-zinc-100 dark:border-zinc-800/50" />
+                )}
               </div>
             ))}
 
@@ -292,23 +329,32 @@ export default function Home() {
             {currentBookings.map((booking) => (
               <div
                 key={booking.id}
-                className="absolute left-0 right-0 mx-2 bg-gradient-to-br from-lime-300 to-lime-500 dark:from-lime-600 dark:to-lime-800 rounded-2xl px-4 py-2 border-l-4 border-lime-700 shadow-xl flex flex-col justify-center overflow-hidden"
+                className={`absolute mx-1 bg-gradient-to-br from-lime-300 to-lime-500 dark:from-lime-600 dark:to-lime-800 rounded-2xl px-3 py-2 border-l-4 border-lime-700 shadow-xl flex flex-col justify-center overflow-hidden transition-all`}
                 style={{
                   top: `${booking.startTime * 80 + 16}px`,
                   height: `${(booking.endTime - booking.startTime) * 80}px`,
+                  left: isBadminton
+                    ? booking.court === 2
+                      ? "50%"
+                      : "0%"
+                    : "0%",
+                  right: isBadminton
+                    ? booking.court === 1
+                      ? "50%"
+                      : "0%"
+                    : "0%",
                 }}
               >
                 <div className="flex justify-between items-start">
-                  <p className="text-[10px] font-black text-lime-900 dark:text-lime-50 uppercase tracking-tighter">
+                  <p className="text-[9px] font-black text-lime-900 dark:text-lime-50 uppercase tracking-tighter truncate">
                     {booking.sport}
                   </p>
-                  <Calendar className="w-3 h-3 text-lime-800/40" />
                 </div>
-                <p className="text-xs font-black text-black dark:text-white mt-1">
+                <p className="text-[10px] font-black text-black dark:text-white mt-0.5">
                   ₹ {booking.amount}
                 </p>
                 <div className="mt-1 flex items-center gap-1">
-                  <div className="w-1.5 h-1.5 bg-lime-900 dark:bg-lime-50 rounded-full animate-pulse" />
+                  <div className="w-1 h-1 bg-lime-900 dark:bg-lime-50 rounded-full animate-pulse" />
                   <p className="text-[8px] text-lime-900 dark:text-lime-50 font-bold uppercase">
                     Reserved
                   </p>
@@ -335,11 +381,33 @@ export default function Home() {
                   onClick={() => setIsModalOpen(false)}
                   className="bg-zinc-100 dark:bg-zinc-800 p-3 rounded-full"
                 >
-                  <X className="w-5 h-5" />
+                  <X className="w-5 h-5 text-zinc-400" />
                 </button>
               </div>
 
               <div className="space-y-6">
+                {isBadminton && (
+                  <div>
+                    <label className="block text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-3 px-1">
+                      Choose Court
+                    </label>
+                    <div className="flex gap-3 bg-zinc-50 dark:bg-zinc-900 p-1.5 rounded-2xl border border-zinc-100 dark:border-zinc-800">
+                      <button
+                        onClick={() => setSelectedCourt(1)}
+                        className={`flex-1 py-3 rounded-xl text-xs font-black transition-all ${selectedCourt === 1 ? "bg-white dark:bg-zinc-800 shadow-sm text-lime-500" : "text-zinc-400"}`}
+                      >
+                        COURT 1
+                      </button>
+                      <button
+                        onClick={() => setSelectedCourt(2)}
+                        className={`flex-1 py-3 rounded-xl text-xs font-black transition-all ${selectedCourt === 2 ? "bg-white dark:bg-zinc-800 shadow-sm text-lime-500" : "text-zinc-400"}`}
+                      >
+                        COURT 2
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label className="block text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-2 px-1">
@@ -403,49 +471,184 @@ export default function Home() {
     );
   };
 
+  const renderHistory = () => {
+    const allBookings = Object.values(groundBookings)
+      .flat()
+      .sort((a, b) => b.id - a.id);
+
+    return (
+      <main className="max-w-md mx-auto px-5 pt-12 h-screen overflow-y-auto no-scrollbar pb-32">
+        <h2 className="text-3xl font-black text-zinc-900 dark:text-white mb-8 tracking-tight">
+          Booking History
+        </h2>
+
+        {allBookings.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-20 opacity-40">
+            <Clock className="w-16 h-16 mb-4 text-black dark:text-white" />
+            <p className="font-bold text-sm uppercase tracking-widest">
+              No bookings yet
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-6">
+            {allBookings.map((booking) => (
+              <div
+                key={booking.id}
+                className="bg-white dark:bg-zinc-900 rounded-[32px] p-6 shadow-sm border border-zinc-100 dark:border-zinc-800 transition-transform active:scale-98"
+              >
+                <div className="flex justify-between items-start mb-4">
+                  <div className="flex items-center gap-3">
+                    <div className="w-12 h-12 bg-lime-50 dark:bg-lime-900/10 rounded-2xl flex items-center justify-center">
+                      <Calendar className="w-6 h-6 text-lime-500" />
+                    </div>
+                    <div>
+                      <h3 className="font-black text-lg text-zinc-900 dark:text-white">
+                        {booking.sport} Ground
+                      </h3>
+                      <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">
+                        {booking.court
+                          ? `Court ${booking.court}`
+                          : "Single Court"}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="bg-zinc-50 dark:bg-zinc-800 px-3 py-1.5 rounded-full">
+                    <span className="text-[10px] font-black text-zinc-500 uppercase">
+                      Confirmed
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex justify-between items-end">
+                  <div className="flex gap-4">
+                    <div>
+                      <p className="text-[8px] font-bold text-zinc-400 uppercase mb-1">
+                        Duration
+                      </p>
+                      <p className="text-xs font-black text-zinc-800 dark:text-zinc-200">
+                        {Math.floor(booking.startTime)}:00 -{" "}
+                        {Math.floor(booking.endTime)}:00
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[8px] font-bold text-zinc-400 uppercase mb-1">
+                        Date
+                      </p>
+                      <p className="text-xs font-black text-zinc-800 dark:text-zinc-200">
+                        Today
+                      </p>
+                    </div>
+                  </div>
+                  <p className="text-2xl font-black text-zinc-900 dark:text-white">
+                    ₹{booking.amount}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </main>
+    );
+  };
+
+  const renderProfile = () => (
+    <main className="max-w-md mx-auto px-5 pt-12 h-screen overflow-y-auto no-scrollbar pb-32">
+      <div className="flex flex-col items-center">
+        {/* Profile Picture */}
+        <div className="relative mb-8">
+          <div className="w-40 h-40 rounded-[56px] bg-gradient-to-tr from-[#d9f99d] to-lime-500 p-1.5 shadow-2xl rotate-3">
+            <div className="w-full h-full rounded-[48px] bg-white dark:bg-zinc-900 flex items-center justify-center overflow-hidden">
+              <User className="w-20 h-20 text-zinc-200" />
+            </div>
+          </div>
+          <button className="absolute bottom-2 -right-2 w-12 h-12 bg-white dark:bg-zinc-800 rounded-2xl shadow-xl flex items-center justify-center border-4 border-[#f8fafc] dark:border-zinc-950 transition-transform active:scale-90">
+            <Camera className="w-5 h-5 text-zinc-900 dark:text-white" />
+          </button>
+        </div>
+
+        <h2 className="text-3xl font-black text-zinc-900 dark:text-white mb-1">
+          Satyam Yadav
+        </h2>
+        <p className="text-xs font-bold text-zinc-400 uppercase tracking-[0.2em] mb-12">
+          Premium Member
+        </p>
+
+        {/* Info Cards */}
+        <div className="w-full space-y-4">
+          <div className="bg-white dark:bg-zinc-900 p-6 rounded-[32px] flex items-center gap-5 shadow-sm border border-zinc-100 dark:border-zinc-800">
+            <div className="w-12 h-12 bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl flex items-center justify-center">
+              <Mail className="w-5 h-5 text-zinc-400" />
+            </div>
+            <div>
+              <p className="text-[8px] font-bold text-zinc-400 uppercase tracking-widest mb-0.5">
+                Email Address
+              </p>
+              <p className="font-black text-zinc-900 dark:text-white">
+                satyamyadav9uv@gmail.com
+              </p>
+            </div>
+          </div>
+
+          <div className="bg-white dark:bg-zinc-900 p-6 rounded-[32px] flex items-center gap-5 shadow-sm border border-zinc-100 dark:border-zinc-800">
+            <div className="w-12 h-12 bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl flex items-center justify-center">
+              <Phone className="w-5 h-5 text-zinc-400" />
+            </div>
+            <div>
+              <p className="text-[8px] font-bold text-zinc-400 uppercase tracking-widest mb-0.5">
+                Phone Number
+              </p>
+              <p className="font-black text-zinc-900 dark:text-white">
+                +91 999 999 9999
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <button className="mt-12 w-full py-6 rounded-[32px] text-xs font-black uppercase tracking-widest text-red-500 bg-red-50 dark:bg-red-900/10 border border-red-100 dark:border-red-900/20 active:scale-95 transition-all">
+          Logout
+        </button>
+      </div>
+    </main>
+  );
+
   return (
-    <div className="min-h-screen bg-[#f8fafc] dark:bg-zinc-950 font-sans pb-24 overflow-hidden">
+    <div className="min-h-screen bg-[#f8fafc] dark:bg-zinc-950 font-sans overflow-hidden">
       {/* Background Gradient */}
       <div className="fixed top-0 left-0 w-full h-[300px] bg-gradient-to-b from-[#d9f99d] to-transparent opacity-40 dark:from-lime-900/30 -z-10" />
 
-      {view === "home" ? renderHome() : renderBooking()}
+      {view === "home" && renderHome()}
+      {view === "booking" && renderBooking()}
+      {view === "history" && renderHistory()}
+      {view === "profile" && renderProfile()}
 
       {/* Bottom Navigation */}
-      <div className="fixed bottom-8 left-1/2 -translate-x-1/2 w-[90%] max-w-sm">
-        <div className="bg-white dark:bg-zinc-900 rounded-full p-2 flex justify-between items-center shadow-2xl border border-zinc-100 dark:border-zinc-800">
+      <div className="fixed bottom-8 left-1/2 -translate-x-1/2 w-[90%] max-w-sm z-40">
+        <div className="bg-white dark:bg-zinc-900 rounded-[32px] p-2 flex justify-between items-center shadow-2xl border border-zinc-100 dark:border-zinc-800">
           <button
-            onClick={() => {
-              setActiveTab("home");
-              setView("home");
-            }}
-            className={`flex-1 flex justify-center py-3 rounded-full transition-all ${
-              activeTab === "home"
-                ? "bg-[#1e293b] text-lime-100"
+            onClick={() => setView("home")}
+            className={`flex-1 flex justify-center py-4 rounded-[24px] transition-all ${
+              view === "home" || view === "booking"
+                ? "bg-[#1e293b] text-lime-400 shadow-lg scale-105"
                 : "text-zinc-400"
             }`}
           >
-            <div className="relative">
-              <HomeIcon className="w-6 h-6" />
-              {activeTab === "home" && (
-                <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 bg-lime-400 rounded-full" />
-              )}
-            </div>
+            <HomeIcon className="w-6 h-6" />
           </button>
           <button
-            onClick={() => setActiveTab("map")}
-            className={`flex-1 flex justify-center py-3 rounded-full transition-all ${
-              activeTab === "map"
-                ? "bg-[#1e293b] text-lime-100"
+            onClick={() => setView("history")}
+            className={`flex-1 flex justify-center py-4 rounded-[24px] transition-all ${
+              view === "history"
+                ? "bg-[#1e293b] text-lime-400 shadow-lg scale-105"
                 : "text-zinc-400"
             }`}
           >
-            <MapIcon className="w-6 h-6" />
+            <Clock className="w-6 h-6" />
           </button>
           <button
-            onClick={() => setActiveTab("profile")}
-            className={`flex-1 flex justify-center py-3 rounded-full transition-all ${
-              activeTab === "profile"
-                ? "bg-[#1e293b] text-lime-100"
+            onClick={() => setView("profile")}
+            className={`flex-1 flex justify-center py-4 rounded-[24px] transition-all ${
+              view === "profile"
+                ? "bg-[#1e293b] text-lime-400 shadow-lg scale-105"
                 : "text-zinc-400"
             }`}
           >
