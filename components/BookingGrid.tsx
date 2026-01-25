@@ -46,7 +46,7 @@ export default function BookingGrid({
             className="absolute mx-1 bg-gradient-to-br from-lime-300 to-lime-500 dark:from-lime-600 dark:to-lime-800 rounded-2xl px-3 py-2 border-l-4 border-lime-700 shadow-xl flex flex-col justify-center overflow-hidden transition-all"
             style={{
               top: `${booking.startTime * 80 + 16}px`,
-              height: `${(booking.endTime - booking.startTime) * 80}px`,
+              height: `${(booking.endTime - booking.startTime) * 80 - 4}px`,
               left: isBadminton ? (booking.court === 2 ? "50%" : "0%") : "0%",
               right: isBadminton ? (booking.court === 1 ? "50%" : "0%") : "0%",
             }}
@@ -68,7 +68,7 @@ export default function BookingGrid({
                 </p>
               </div>
               {booking.userPhotoURL && (
-                <div className="w-5 h-5 rounded-full overflow-hidden border border-lime-700 dark:border-lime-50 shrink-0">
+                <div className="w-15 h-15 rounded-2xl -mt-8 overflow-hidden border border-lime-700 dark:border-lime-50 shrink-0">
                   <img
                     src={booking.userPhotoURL}
                     alt="User"

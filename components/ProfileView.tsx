@@ -1,6 +1,16 @@
 "use client";
 
-import { User, Mail, LogIn, Loader2, Camera } from "lucide-react";
+import {
+  User,
+  Mail,
+  LogIn,
+  Loader2,
+  Camera,
+  Phone,
+  Check,
+  X,
+  Pencil,
+} from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useState, useRef } from "react";
 import LoginModal from "./LoginModal";
@@ -12,6 +22,8 @@ export default function ProfileView() {
   const { user, userData, loading, logout } = useAuth();
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [isEditingPhone, setIsEditingPhone] = useState(false);
+  const [newPhone, setNewPhone] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -35,6 +47,23 @@ export default function ProfileView() {
       console.error("Error uploading image:", error);
     } finally {
       setUploading(false);
+    }
+  };
+
+  const handleUpdatePhone = async () => {
+    if (!user || !newPhone || newPhone.length < 10) return;
+
+    try {
+      const userRef = doc(db, "users", user.uid);
+      await updateDoc(userRef, {
+        phone: newPhone,
+        updatedAt: serverTimestamp(),
+      });
+      window.location.reload();
+    } catch (error) {
+      console.error("Error updating phone:", error);
+    } finally {
+      setIsEditingPhone(false);
     }
   };
 
@@ -124,6 +153,62 @@ export default function ProfileView() {
             value={userData?.email || user.email || "Not set"}
             icon={<Mail className="w-5 h-5 text-zinc-400" />}
           />
+
+          {/* Phone Number Field with Edit Option */}
+          <div className="bg-white dark:bg-zinc-900 p-6 rounded-[32px] flex items-center gap-5 shadow-sm border border-zinc-100 dark:border-zinc-800 relative overflow-hidden group">
+            <div className="w-12 h-12 bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl flex items-center justify-center shrink-0">
+              <Phone className="w-5 h-5 text-zinc-400" />
+            </div>
+            <div className="flex-1">
+              <p className="text-[8px] font-bold text-zinc-400 uppercase tracking-widest mb-0.5">
+                Phone Number
+              </p>
+              {isEditingPhone ? (
+                <div className="flex items-center gap-2 mt-1">
+                  <input
+                    type="tel"
+                    value={newPhone}
+                    onChange={(e) =>
+                      setNewPhone(
+                        e.target.value.replace(/\D/g, "").slice(0, 10),
+                      )
+                    }
+                    placeholder="9876543210"
+                    className="w-full bg-zinc-50 dark:bg-zinc-800 rounded-xl px-3 py-1 font-bold text-zinc-900 dark:text-white text-sm outline-none ring-2 ring-lime-400"
+                    autoFocus
+                  />
+                  <button
+                    onClick={handleUpdatePhone}
+                    disabled={newPhone.length < 10}
+                    className="w-8 h-8 bg-[#d9f99d] rounded-lg flex items-center justify-center disabled:opacity-50 text-black"
+                  >
+                    <Check className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => setIsEditingPhone(false)}
+                    className="w-8 h-8 bg-zinc-100 dark:bg-zinc-800 rounded-lg flex items-center justify-center text-zinc-500"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              ) : (
+                <div className="flex justify-between items-center group">
+                  <p className="font-black text-zinc-900 dark:text-white">
+                    {userData?.phone || user.phoneNumber || "Not set"}
+                  </p>
+                  <button
+                    onClick={() => {
+                      setNewPhone(userData?.phone || user.phoneNumber || "");
+                      setIsEditingPhone(true);
+                    }}
+                    className="w-8 h-8 bg-zinc-50 dark:bg-zinc-800/50 rounded-xl flex items-center justify-center text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
         <button
           onClick={logout}

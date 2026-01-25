@@ -9,6 +9,7 @@ import BookingView from "@/components/BookingView";
 import HistoryView from "@/components/HistoryView";
 import ProfileView from "@/components/ProfileView";
 import BookingModal from "@/components/BookingModal";
+import PhoneModal from "@/components/PhoneModal";
 import { useAuth } from "@/contexts/AuthContext";
 import { createBooking } from "@/services/bookingService";
 import {
@@ -100,8 +101,8 @@ export default function Home() {
 
     const { success, error } = await createBooking(
       user.uid,
-      userData?.name || user.phoneNumber || "User",
-      user.phoneNumber || "",
+      userData?.name || "User",
+      userData?.phone || user.phoneNumber || "",
       selectedSport.toUpperCase() as SportType,
       startDate,
       endDate,
@@ -170,6 +171,8 @@ export default function Home() {
           }
         />
       )}
+      {/* Mandatory Phone Prompt */}
+      {user && userData && !userData.phone && <PhoneModal />}
     </div>
   );
 }
