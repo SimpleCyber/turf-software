@@ -19,7 +19,7 @@ export async function getGlobalSettings(): Promise<GlobalSettings> {
       // Default settings
       const defaultSettings: GlobalSettings = {
         advancePaymentAmount: 70,
-        upiId: "satyamyadav9uv-1@okaxis",
+        upiId: "upiid@5enter",
       };
       await setDoc(docRef, defaultSettings);
       return defaultSettings;
@@ -28,7 +28,7 @@ export async function getGlobalSettings(): Promise<GlobalSettings> {
     console.error("Error fetching global settings:", error);
     return {
       advancePaymentAmount: 70,
-      upiId: "satyamyadav9uv-1@okaxis",
+      upiId: "upiid@5enter",
     };
   }
 }

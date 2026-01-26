@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef } from "react";
-import { X, Upload, Check, Loader2, QrCode } from "lucide-react";
+import { X, Upload, Check, Loader2, QrCode, ChevronRight } from "lucide-react";
 import { processImageForUpload } from "@/lib/imageUtils";
 
 type PaymentModalProps = {
@@ -109,15 +109,29 @@ export default function PaymentModal({
               />
             </div>
             <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-1">
-              UPI ID
+              UPI Details
             </p>
-            <div className="flex items-center gap-2 bg-zinc-50 dark:bg-zinc-900 px-4 py-2 rounded-xl">
-              <span className="text-xs font-mono font-bold text-zinc-700 dark:text-zinc-300 select-all">
-                {upiId}
-              </span>
+            <div className="w-full mt-3">
+              <div className="flex items-center justify-between bg-zinc-50 dark:bg-zinc-900/50 px-5 py-3.5 rounded-2xl border border-zinc-100 dark:border-zinc-800">
+                <div className="flex flex-col">
+                  <span className="text-[8px] font-black text-zinc-400 uppercase tracking-tighter mb-0.5">
+                    UPI ID
+                  </span>
+                  <span className="text-xs font-mono font-bold text-zinc-700 dark:text-zinc-300 select-all">
+                    {upiId}
+                  </span>
+                </div>
+                <a
+                  href={upiLink}
+                  className="flex items-center gap-1.5 px-3 py-2 bg-lime-50 dark:bg-lime-900/20 text-lime-600 dark:text-lime-400 rounded-xl text-[9px] font-black uppercase tracking-widest active:scale-95 transition-all border border-lime-100 dark:border-lime-900/30"
+                >
+                  Pay via App
+                  <ChevronRight className="w-4 h-4" />
+                </a>
+              </div>
             </div>
-            <p className="text-[10px] text-zinc-400 mt-2 text-center max-w-[200px]">
-              Scan with any UPI app (GPay, PhonePe, Paytm)
+            <p className="text-[10px] text-zinc-400 mt-3 text-center max-w-[200px]">
+              Scan QR or click above to pay using any UPI app
             </p>
           </div>
 

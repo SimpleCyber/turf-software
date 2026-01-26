@@ -60,13 +60,13 @@ export default function Home() {
     courtId?: string;
   } | null>(null);
   const [advancePayment, setAdvancePayment] = useState(70);
-  const [upiId, setUpiId] = useState("satyamyadav9uv-1@okaxis");
+  const [upiId, setUpiId] = useState("upiid@5enter");
   const [reviewingBooking, setReviewingBooking] = useState<any | null>(null);
 
   useEffect(() => {
     getGlobalSettings().then((settings) => {
       setAdvancePayment(settings.advancePaymentAmount);
-      setUpiId(settings.upiId || "satyamyadav9uv-1@okaxis");
+      setUpiId(settings.upiId || "upiid@5enter");
     });
   }, []);
 
