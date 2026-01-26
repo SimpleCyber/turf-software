@@ -94,6 +94,7 @@ export function calculateBookingPrice(
   sport: SportType,
   startTime: Date,
   endTime: Date,
+  customReservationFee?: number,
 ): { totalAmount: number; reservationFee: number; remainingAmount: number } {
   const durationHours =
     (endTime.getTime() - startTime.getTime()) / (1000 * 60 * 60);
@@ -109,7 +110,7 @@ export function calculateBookingPrice(
 
   const rate = isPeakHour ? baseRate * PRICING.PEAK_HOUR_MULTIPLIER : baseRate;
   const totalAmount = Math.round(rate * durationHours);
-  const reservationFee = PRICING.RESERVATION_FEE;
+  const reservationFee = customReservationFee ?? PRICING.RESERVATION_FEE;
   const remainingAmount = totalAmount - reservationFee;
 
   return { totalAmount, reservationFee, remainingAmount };
@@ -129,6 +130,7 @@ export async function createBooking(
   specificCourtId?: string,
   paymentScreenshot?: string,
   userPhotoURL?: string,
+  customReservationFee?: number,
 ): Promise<{ success: boolean; bookingId?: string; error?: string }> {
   try {
     const result = await runTransaction(db, async (transaction) => {
@@ -161,7 +163,12 @@ export async function createBooking(
         throw new Error("This slot is no longer available.");
       }
 
-      const pricing = calculateBookingPrice(sport, startTime, endTime);
+      const pricing = calculateBookingPrice(
+        sport,
+        startTime,
+        endTime,
+        customReservationFee,
+      );
 
       const bookingRef = doc(collection(db, "bookings"));
       const bookingData: Omit<Booking, "id"> = {

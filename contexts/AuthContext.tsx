@@ -23,6 +23,7 @@ interface AuthContextType {
   user: FirebaseUser | null;
   userData: User | null;
   loading: boolean;
+  isAdmin: boolean;
   loginWithGoogle: () => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -105,12 +106,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const isAdmin =
+    user?.email &&
+    process.env.NEXT_PUBLIC_ADMIN_EMAILS?.split(",").includes(user.email);
+
   return (
     <AuthContext.Provider
       value={{
         user,
         userData,
         loading,
+        isAdmin: isAdmin || false, // Ensure isAdmin is always boolean
         loginWithGoogle,
         logout,
       }}

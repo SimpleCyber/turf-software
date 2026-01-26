@@ -12,6 +12,7 @@ import BookingModal from "@/components/BookingModal";
 import PhoneModal from "@/components/PhoneModal";
 import { useAuth } from "@/contexts/AuthContext";
 import { createBooking } from "@/services/bookingService";
+import { useRouter } from "next/navigation";
 import {
   collection,
   query,
@@ -25,9 +26,17 @@ import {
 import PaymentModal from "@/components/PaymentModal";
 
 import { db } from "@/lib/firebase";
+import { getGlobalSettings } from "@/services/settingsService";
 
 export default function Home() {
-  const { user, userData } = useAuth();
+  const { user, userData, isAdmin } = useAuth();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (isAdmin) {
+      router.push("/admin");
+    }
+  }, [isAdmin, router]);
   const [view, setView] = useState<"home" | "booking" | "history" | "profile">(
     "home",
   );
@@ -49,6 +58,13 @@ export default function Home() {
     sport: SportType;
     courtId?: string;
   } | null>(null);
+  const [advancePayment, setAdvancePayment] = useState(70);
+
+  useEffect(() => {
+    getGlobalSettings().then((settings) => {
+      setAdvancePayment(settings.advancePaymentAmount);
+    });
+  }, []);
 
   useEffect(() => {
     const q = query(collection(db, "bookings"));
@@ -227,6 +243,7 @@ export default function Home() {
       pendingBookingData.courtId,
       screenshotBase64,
       userData?.photoURL || user.photoURL || undefined,
+      advancePayment,
     );
 
     if (success) {
@@ -299,7 +316,7 @@ export default function Home() {
 
       {isPaymentModalOpen && pendingBookingData && (
         <PaymentModal
-          amount={70}
+          amount={advancePayment}
           sport={pendingBookingData.sport}
           userPhone={userData?.phone || user?.phoneNumber || ""}
           onClose={() => setIsPaymentModalOpen(false)}
