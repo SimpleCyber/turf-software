@@ -60,7 +60,7 @@ export function getUserNotificationMessage(
   return `Hi ${booking.userName || "there"} 👋
 
 Your slot for ${capitalize(booking.sport)} ${sportEmoji}
-🕕{ ${timeRange} }
+🕕 ${timeRange} 
 📍 Satav Turf
 
 is ${statusEmoji}
