@@ -24,6 +24,7 @@ import {
   documentId,
 } from "firebase/firestore";
 import PaymentModal from "@/components/PaymentModal";
+import ReviewModal from "@/components/ReviewModal";
 
 import { db } from "@/lib/firebase";
 import { getGlobalSettings } from "@/services/settingsService";
@@ -59,10 +60,13 @@ export default function Home() {
     courtId?: string;
   } | null>(null);
   const [advancePayment, setAdvancePayment] = useState(70);
+  const [upiId, setUpiId] = useState("satyamyadav9uv-1@okaxis");
+  const [reviewingBooking, setReviewingBooking] = useState<any | null>(null);
 
   useEffect(() => {
     getGlobalSettings().then((settings) => {
       setAdvancePayment(settings.advancePaymentAmount);
+      setUpiId(settings.upiId || "satyamyadav9uv-1@okaxis");
     });
   }, []);
 
@@ -281,12 +285,25 @@ export default function Home() {
             }
           }}
           getGroundKey={getGroundKey}
+          onBookingClick={(booking) => {
+            if (booking.userId === user?.uid) {
+              setReviewingBooking(booking);
+            }
+          }}
         />
       )}
       {view === "history" && (
         <HistoryView groundBookings={groundBookings} userId={user?.uid} />
       )}
       {view === "profile" && <ProfileView />}
+      {reviewingBooking && (
+        <ReviewModal
+          booking={reviewingBooking}
+          onClose={() => setReviewingBooking(null)}
+          onUpdate={() => setReviewingBooking(null)}
+        />
+      )}
+
       <BottomNav view={view} setView={setView} />
 
       {isModalOpen && (
@@ -319,6 +336,7 @@ export default function Home() {
           amount={advancePayment}
           sport={pendingBookingData.sport}
           userPhone={userData?.phone || user?.phoneNumber || ""}
+          upiId={upiId}
           onClose={() => setIsPaymentModalOpen(false)}
           onConfirm={handleConfirmPayment}
         />

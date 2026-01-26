@@ -10,6 +10,7 @@ type BookingViewProps = {
   onBack: () => void;
   onOpenModal: () => void;
   getGroundKey: (sport: string) => string;
+  onBookingClick?: (booking: Booking) => void;
 };
 
 export default function BookingView({
@@ -18,6 +19,7 @@ export default function BookingView({
   onBack,
   onOpenModal,
   getGroundKey,
+  onBookingClick,
 }: BookingViewProps) {
   const today = new Date().toLocaleDateString("en-US", {
     weekday: "long",
@@ -32,6 +34,7 @@ export default function BookingView({
   return (
     <main className="max-w-md mx-auto pt-8 h-screen flex flex-col no-scrollbar">
       <div className="px-5 flex justify-between items-center mb-6">
+        {/* ... (header content) */}
         <div className="flex items-center gap-3">
           <button
             onClick={onBack}
@@ -61,6 +64,7 @@ export default function BookingView({
         hours={hours}
         isBadminton={isBadminton}
         currentBookings={currentBookings}
+        onBookingClick={onBookingClick}
       />
     </main>
   );

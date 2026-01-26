@@ -18,6 +18,7 @@ import {
 } from "@/services/settingsService";
 import ProfileView from "@/components/ProfileView";
 import AdminBottomNav from "@/components/AdminBottomNav";
+import ReviewModal from "@/components/ReviewModal";
 
 export default function AdminDashboard() {
   const [view, setView] = useState<"home" | "calendar" | "profile">("home");
@@ -26,14 +27,17 @@ export default function AdminDashboard() {
     {},
   );
   const [advancePayment, setAdvancePayment] = useState(70);
+  const [upiId, setUpiId] = useState("");
   const [isUpdatingSettings, setIsUpdatingSettings] = useState(false);
   const [showSaveSuccess, setShowSaveSuccess] = useState(false);
   const [userCache, setUserCache] = useState<Record<string, string>>({});
   const userCacheRef = useRef<Record<string, string>>({});
+  const [reviewingBooking, setReviewingBooking] = useState<any | null>(null);
 
   useEffect(() => {
     getGlobalSettings().then((settings) => {
       setAdvancePayment(settings.advancePaymentAmount);
+      setUpiId(settings.upiId || "satyamyadav9uv-1@okaxis");
     });
   }, []);
 
@@ -136,7 +140,10 @@ export default function AdminDashboard() {
   const handleUpdateSettings = async () => {
     setIsUpdatingSettings(true);
     try {
-      await updateGlobalSettings({ advancePaymentAmount: advancePayment });
+      await updateGlobalSettings({
+        advancePaymentAmount: advancePayment,
+        upiId: upiId,
+      });
       setShowSaveSuccess(true);
       setTimeout(() => setShowSaveSuccess(false), 3000);
     } catch (error) {
@@ -332,12 +339,12 @@ export default function AdminDashboard() {
               </h2>
               <div className="bg-white dark:bg-zinc-900 rounded-[32px] p-6 shadow-sm border border-zinc-100 dark:border-zinc-800">
                 <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-4">
-                  Advance Payment Amount
+                  Payment Settings
                 </p>
-                <div className="flex gap-3">
-                  <div className="flex-1 bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-100 dark:border-zinc-800">
+                <div className="space-y-4">
+                  <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-100 dark:border-zinc-800">
                     <label className="text-[8px] font-black text-zinc-400 uppercase tracking-tighter block mb-1">
-                      Amount (₹)
+                      Advance Amount (₹)
                     </label>
                     <input
                       type="number"
@@ -348,10 +355,22 @@ export default function AdminDashboard() {
                       className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-lg"
                     />
                   </div>
+                  <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-100 dark:border-zinc-800">
+                    <label className="text-[8px] font-black text-zinc-400 uppercase tracking-tighter block mb-1">
+                      UPI ID
+                    </label>
+                    <input
+                      type="text"
+                      value={upiId}
+                      onChange={(e) => setUpiId(e.target.value)}
+                      placeholder="example@upi"
+                      className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-sm"
+                    />
+                  </div>
                   <button
                     onClick={handleUpdateSettings}
                     disabled={isUpdatingSettings}
-                    className="w-14 h-14 bg-[#d9f99d] rounded-2xl flex items-center justify-center shadow-lg active:scale-95 transition-transform disabled:opacity-50"
+                    className="w-full h-14 bg-[#d9f99d] rounded-2xl flex items-center justify-center shadow-lg active:scale-95 transition-transform disabled:opacity-50 gap-3"
                   >
                     {isUpdatingSettings ? (
                       <Loader2 className="w-5 h-5 animate-spin text-black" />
@@ -360,6 +379,11 @@ export default function AdminDashboard() {
                     ) : (
                       <Save className="w-5 h-5 text-black" />
                     )}
+                    <span className="text-xs font-black uppercase text-black">
+                      {showSaveSuccess
+                        ? "Settings Updated!"
+                        : "Update Settings"}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -400,12 +424,31 @@ export default function AdminDashboard() {
                 currentBookings={
                   groundBookings[getGroundKey(selectedSport)] || []
                 }
+                onBookingClick={(booking) => {
+                  if (
+                    booking.status === "PAYMENT_SUBMITTED" ||
+                    booking.status === "CONFIRMED"
+                  ) {
+                    setReviewingBooking(booking);
+                  }
+                }}
               />
             </div>
           </main>
         )}
 
         {view === "profile" && <ProfileView />}
+
+        {reviewingBooking && (
+          <ReviewModal
+            booking={reviewingBooking}
+            onClose={() => setReviewingBooking(null)}
+            onUpdate={() => {
+              // The onSnapshot listener will handle the data refresh
+              setReviewingBooking(null);
+            }}
+          />
+        )}
 
         <AdminBottomNav view={view} setView={setView} />
       </div>

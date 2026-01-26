@@ -15,7 +15,7 @@ type HistoryItemProps = {
 
 const STATUS_COLORS: Record<string, string> = {
   HOLDING: "text-amber-500 bg-amber-50 dark:bg-amber-900/10",
-  PAYMENT_SUBMITTED: "text-blue-500 bg-blue-50 dark:bg-blue-900/10",
+  PAYMENT_SUBMITTED: "text-orange-500 bg-orange-50 dark:bg-orange-900/10",
   CONFIRMED: "text-lime-500 bg-lime-50 dark:bg-lime-900/10",
   IN_PROGRESS: "text-purple-500 bg-purple-50 dark:bg-purple-900/10",
   COMPLETED: "text-zinc-500 bg-zinc-50 dark:bg-zinc-800",

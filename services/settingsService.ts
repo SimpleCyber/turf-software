@@ -3,6 +3,7 @@ import { db } from "@/lib/firebase";
 
 export interface GlobalSettings {
   advancePaymentAmount: number;
+  upiId: string;
 }
 
 const SETTINGS_DOC_ID = "global";
@@ -17,14 +18,18 @@ export async function getGlobalSettings(): Promise<GlobalSettings> {
     } else {
       // Default settings
       const defaultSettings: GlobalSettings = {
-        advancePaymentAmount: 70, // Default value
+        advancePaymentAmount: 70,
+        upiId: "satyamyadav9uv-1@okaxis",
       };
       await setDoc(docRef, defaultSettings);
       return defaultSettings;
     }
   } catch (error) {
     console.error("Error fetching global settings:", error);
-    return { advancePaymentAmount: 70 };
+    return {
+      advancePaymentAmount: 70,
+      upiId: "satyamyadav9uv-1@okaxis",
+    };
   }
 }
 

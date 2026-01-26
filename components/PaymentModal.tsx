@@ -8,6 +8,7 @@ type PaymentModalProps = {
   amount: number;
   sport: string;
   userPhone: string;
+  upiId: string;
   onClose: () => void;
   onConfirm: (screenshotBase64: string) => Promise<void>;
 };
@@ -16,6 +17,7 @@ export default function PaymentModal({
   amount,
   sport,
   userPhone,
+  upiId,
   onClose,
   onConfirm,
 }: PaymentModalProps) {
@@ -24,7 +26,6 @@ export default function PaymentModal({
   const [error, setError] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const upiId = "satyamyadav9uv-1@okaxis";
   const transactionNote = `Turf ${amount} ${sport} ${userPhone}`;
   const upiLink = `upi://pay?pa=${upiId}&pn=TurfBooking&am=${amount}&tn=${encodeURIComponent(transactionNote)}`;
   const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(upiLink)}`;

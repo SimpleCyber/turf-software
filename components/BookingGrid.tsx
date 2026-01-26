@@ -7,12 +7,14 @@ type BookingGridProps = {
   hours: number[];
   isBadminton: boolean;
   currentBookings: Booking[];
+  onBookingClick?: (booking: Booking) => void;
 };
 
 export default function BookingGrid({
   hours,
   isBadminton,
   currentBookings,
+  onBookingClick,
 }: BookingGridProps) {
   return (
     <div className="flex-1 overflow-y-auto no-scrollbar px-5 pb-24 relative">
@@ -40,45 +42,70 @@ export default function BookingGrid({
             )}
           </div>
         ))}
-        {currentBookings.map((booking) => (
-          <div
-            key={booking.id}
-            className="absolute mx-1 bg-gradient-to-br from-lime-300 to-lime-500 dark:from-lime-600 dark:to-lime-800 rounded-2xl px-3 py-2 border-l-4 border-lime-700 shadow-xl flex flex-col justify-center overflow-hidden transition-all"
-            style={{
-              top: `${booking.startTime * 80 + 16}px`,
-              height: `${(booking.endTime - booking.startTime) * 80 - 4}px`,
-              left: isBadminton ? (booking.court === 2 ? "50%" : "0%") : "0%",
-              right: isBadminton ? (booking.court === 1 ? "50%" : "0%") : "0%",
-            }}
-          >
-            <div className="flex justify-between items-start">
-              <p className="text-[9px] font-black text-lime-900 dark:text-lime-50 uppercase tracking-tighter truncate flex-1">
-                {booking.sport}
-              </p>
-            </div>
-            {/* Display amount if available, otherwise show calculating */}
-            <p className="text-[10px] font-black text-black dark:text-white mt-0.5">
-              {booking.amount ? `₹ ${booking.amount}` : "₹ -"}
-            </p>
-            <div className="mt-1 flex items-center justify-between">
-              <div className="flex items-center gap-1">
-                <div className="w-1 h-1 bg-lime-900 dark:bg-lime-50 rounded-full animate-pulse" />
-                <p className="text-[8px] text-lime-900 dark:text-lime-50 font-bold uppercase">
-                  Reserved
+        {currentBookings.map((booking) => {
+          const isPending = booking.status === "PAYMENT_SUBMITTED";
+          const isConfirmed = booking.status === "CONFIRMED";
+
+          return (
+            <div
+              key={booking.id}
+              onClick={() => onBookingClick?.(booking)}
+              className={`absolute mx-1 rounded-2xl px-3 py-2 border-l-4 shadow-xl flex flex-col justify-center overflow-hidden transition-all ${
+                onBookingClick ? "cursor-pointer active:scale-95" : ""
+              } ${
+                isPending
+                  ? "bg-gradient-to-br from-amber-300 to-orange-500 dark:from-amber-600 dark:to-orange-800 border-orange-700"
+                  : isConfirmed
+                    ? "bg-gradient-to-br from-lime-300 to-lime-500 dark:from-lime-600 dark:to-lime-800 border-lime-700"
+                    : "bg-zinc-200 dark:bg-zinc-800 border-zinc-400 opacity-50"
+              }`}
+              style={{
+                top: `${booking.startTime * 80 + 16}px`,
+                height: `${(booking.endTime - booking.startTime) * 80 - 4}px`,
+                left: isBadminton ? (booking.court === 2 ? "50%" : "0%") : "0%",
+                right: isBadminton
+                  ? booking.court === 1
+                    ? "50%"
+                    : "0%"
+                  : "0%",
+              }}
+            >
+              <div className="flex justify-between items-start">
+                <p
+                  className={`text-[9px] font-black uppercase tracking-tighter truncate flex-1 ${isPending || isConfirmed ? "text-amber-900 dark:text-amber-50" : "text-zinc-500"}`}
+                >
+                  {booking.sport}
                 </p>
               </div>
-              {booking.userPhotoURL && (
-                <div className="w-15 h-15 rounded-2xl -mt-8 overflow-hidden border border-lime-700 dark:border-lime-50 shrink-0">
-                  <img
-                    src={booking.userPhotoURL}
-                    alt="User"
-                    className="w-full h-full object-cover"
+              <p
+                className={`text-[10px] font-black mt-0.5 ${isPending || isConfirmed ? "text-black dark:text-white" : "text-zinc-500"}`}
+              >
+                {booking.amount ? `₹ ${booking.amount}` : "₹ -"}
+              </p>
+              <div className="mt-1 flex items-center justify-between">
+                <div className="flex items-center gap-1">
+                  <div
+                    className={`w-1 h-1 rounded-full animate-pulse ${isPending ? "bg-orange-900" : "bg-lime-900 dark:bg-lime-50"}`}
                   />
+                  <p
+                    className={`text-[8px] font-bold uppercase ${isPending ? "text-orange-900 dark:text-orange-50" : "text-lime-900 dark:text-lime-50"}`}
+                  >
+                    {isPending ? "PENDING REVIEW" : "Reserved"}
+                  </p>
                 </div>
-              )}
+                {booking.userPhotoURL && (
+                  <div className="w-15 h-15 rounded-2xl -mt-8 overflow-hidden border border-black/10 dark:border-white/10 shrink-0">
+                    <img
+                      src={booking.userPhotoURL}
+                      alt="User"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
