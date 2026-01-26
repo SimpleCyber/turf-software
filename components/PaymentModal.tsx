@@ -27,7 +27,7 @@ export default function PaymentModal({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const transactionNote = `Turf ${amount} ${sport} ${userPhone}`;
-  const upiLink = `upi://pay?pa=${upiId}&pn=TurfBooking&am=${amount}&tn=${encodeURIComponent(transactionNote)}`;
+  const upiLink = `upi://pay?pa=${upiId}&pn=${encodeURIComponent(transactionNote)}&am=${amount}&tn=${encodeURIComponent(transactionNote)}`;
   const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(upiLink)}`;
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {

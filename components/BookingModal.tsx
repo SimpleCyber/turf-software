@@ -16,6 +16,8 @@ type BookingModalProps = {
   onClose: () => void;
   onConfirm: () => Promise<void>;
   calculateAmount: (start: string, end: string, sport: string) => number;
+  existingBookings: any[];
+  reservationFee: number;
 };
 
 export default function BookingModal({
@@ -31,9 +33,27 @@ export default function BookingModal({
   onClose,
   onConfirm,
   calculateAmount,
+  existingBookings,
+  reservationFee,
 }: BookingModalProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  const timeToNumber = (val: string) => {
+    const [h, m] = val.split(":").map(Number);
+    return h + m / 60;
+  };
+
+  const startVal = timeToNumber(newBookingStart);
+  const endVal = timeToNumber(newBookingEnd);
+
+  const hasOverlap = existingBookings.some((b) => {
+    // If badminton, only check for same court
+    if (isBadminton && b.court !== selectedCourt) return false;
+    // For ground, any ground booking overlaps
+
+    return startVal < b.endTime && endVal > b.startTime;
+  });
 
   const handleConfirm = async () => {
     setLoading(true);
@@ -71,6 +91,12 @@ export default function BookingModal({
         {error && (
           <div className="mb-6 p-4 bg-red-50 dark:bg-red-900/20 rounded-2xl text-red-600 text-xs font-bold border border-red-100 dark:border-red-900/30">
             {error}
+          </div>
+        )}
+
+        {hasOverlap && (
+          <div className="mb-6 p-4 bg-orange-50 dark:bg-orange-900/20 rounded-2xl text-orange-600 text-xs font-black border border-orange-100 dark:border-orange-900/30 animate-pulse">
+            ⚠️ This slot is already booked. Please choose another time.
           </div>
         )}
 
@@ -141,13 +167,13 @@ export default function BookingModal({
 
           <button
             onClick={handleConfirm}
-            disabled={loading}
-            className="w-full bg-[#d9f99d] hover:bg-lime-300 disabled:opacity-50 text-black font-black py-5 rounded-[24px] shadow-xl shadow-lime-400/20 active:scale-95 transition-all text-lg flex items-center justify-center gap-3"
+            disabled={loading || hasOverlap}
+            className="w-full bg-[#d9f99d] hover:bg-lime-300 disabled:opacity-50 disabled:grayscale text-black font-black py-5 rounded-[24px] shadow-xl shadow-lime-400/20 active:scale-95 transition-all text-lg flex items-center justify-center gap-3"
           >
             {loading ? (
               <Loader2 className="w-6 h-6 animate-spin" />
             ) : (
-              "Pay ₹70 to Book"
+              `Pay ₹${reservationFee} to Book`
             )}
           </button>
         </div>

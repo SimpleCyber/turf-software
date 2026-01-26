@@ -11,6 +11,7 @@ import { Booking } from "@/app/types";
 
 type HistoryItemProps = {
   booking: Booking;
+  onClick?: () => void;
 };
 
 const STATUS_COLORS: Record<string, string> = {
@@ -23,12 +24,15 @@ const STATUS_COLORS: Record<string, string> = {
   NO_SHOW: "text-red-500 bg-red-50 dark:bg-red-900/10",
 };
 
-export default function HistoryItem({ booking }: HistoryItemProps) {
+export default function HistoryItem({ booking, onClick }: HistoryItemProps) {
   const statusColor =
     STATUS_COLORS[booking.status || "HOLDING"] || "text-zinc-500 bg-zinc-50";
 
   return (
-    <div className="bg-white dark:bg-zinc-900 rounded-[32px] p-6 shadow-sm border border-zinc-100 dark:border-zinc-800 transition-transform active:scale-98">
+    <div
+      onClick={onClick}
+      className="bg-white dark:bg-zinc-900 rounded-[32px] p-6 shadow-sm border border-zinc-100 dark:border-zinc-800 transition-all active:scale-[0.98] cursor-pointer hover:border-lime-400/30 dark:hover:border-lime-400/20"
+    >
       <div className="flex justify-between items-start mb-4">
         <div className="flex items-center gap-3">
           <div className="w-12 h-12 bg-lime-50 dark:bg-lime-900/10 rounded-2xl flex items-center justify-center">

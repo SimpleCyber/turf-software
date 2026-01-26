@@ -293,7 +293,15 @@ export default function Home() {
         />
       )}
       {view === "history" && (
-        <HistoryView groundBookings={groundBookings} userId={user?.uid} />
+        <HistoryView
+          groundBookings={groundBookings}
+          userId={user?.uid}
+          onBookingClick={(booking) => {
+            if (booking.userId === user?.uid) {
+              setReviewingBooking(booking);
+            }
+          }}
+        />
       )}
       {view === "profile" && <ProfileView />}
       {reviewingBooking && (
@@ -319,6 +327,8 @@ export default function Home() {
           setNewBookingEnd={setNewBookingEnd}
           onClose={() => setIsModalOpen(false)}
           onConfirm={handleInitiateBooking}
+          existingBookings={groundBookings[getGroundKey(selectedSport)] || []}
+          reservationFee={advancePayment}
           calculateAmount={(s, e, sp) =>
             Math.max(
               0,

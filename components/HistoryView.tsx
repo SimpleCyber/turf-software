@@ -8,11 +8,13 @@ import HistoryItem from "./HistoryItem";
 type HistoryViewProps = {
   groundBookings: Record<string, Booking[]>;
   userId?: string;
+  onBookingClick?: (booking: Booking) => void;
 };
 
 export default function HistoryView({
   groundBookings,
   userId,
+  onBookingClick,
 }: HistoryViewProps) {
   const allBookings = Object.values(groundBookings)
     .flat()
@@ -50,7 +52,11 @@ export default function HistoryView({
               <DateSeparator date={date} />
               <div className="space-y-5">
                 {bookings.map((booking) => (
-                  <HistoryItem key={booking.id} booking={booking} />
+                  <HistoryItem
+                    key={booking.id}
+                    booking={booking}
+                    onClick={() => onBookingClick?.(booking)}
+                  />
                 ))}
               </div>
             </div>
