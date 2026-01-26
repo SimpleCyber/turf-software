@@ -22,6 +22,8 @@ import {
   where,
   documentId,
 } from "firebase/firestore";
+import PaymentModal from "@/components/PaymentModal";
+
 import { db } from "@/lib/firebase";
 
 export default function Home() {
@@ -40,122 +42,140 @@ export default function Home() {
   const [userCache, setUserCache] = useState<Record<string, string>>({}); // userId -> photoURL
   const userCacheRef = useRef<Record<string, string>>({}); // Ref to access latest cache in listener
 
-  // Real-time listener for bookings
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  const [pendingBookingData, setPendingBookingData] = useState<{
+    start: Date;
+    end: Date;
+    sport: SportType;
+    courtId?: string;
+  } | null>(null);
+
   useEffect(() => {
-    const q = query(collection(db, "bookings"), orderBy("startTime", "desc"));
+    const q = query(collection(db, "bookings"));
     const unsubscribe = onSnapshot(q, async (snapshot) => {
-      const bookings = snapshot.docs.map((doc) => {
+      const bookingsByGround: Record<string, any[]> = {};
+      const missingUserIds = new Set<string>();
+      const currentCache = { ...userCacheRef.current };
+
+      const tempBookings: any[] = [];
+
+      snapshot.forEach((doc) => {
         const data = doc.data() as any;
-        return {
+
+        // Convert Firestore Timestamps to number (hours) for frontend
+        let startHour = 0;
+        let endHour = 0;
+
+        if (data.startTime?.toDate) {
+          const start = data.startTime.toDate();
+          startHour = start.getHours() + start.getMinutes() / 60;
+        } else if (typeof data.startTime === "number") {
+          startHour = data.startTime;
+        }
+
+        if (data.endTime?.toDate) {
+          const end = data.endTime.toDate();
+          endHour = end.getHours() + end.getMinutes() / 60;
+        } else if (typeof data.endTime === "number") {
+          endHour = data.endTime;
+        }
+
+        // Convert courtId to court number for UI
+        let courtNumber: 1 | 2 | undefined = undefined;
+        if (data.courtId === "badminton_1" || data.courtId === "Court 1")
+          courtNumber = 1;
+        else if (data.courtId === "badminton_2" || data.courtId === "Court 2")
+          courtNumber = 2;
+        else if (data.court === 1 || data.court === 2) courtNumber = data.court; // Support legacy or direct number
+
+        const booking = {
           id: doc.id,
           ...data,
-          // Convert Firestore Timestamps to our simplified hour format for the UI to consume
-          startTime:
-            data.startTime.toDate().getHours() +
-            data.startTime.toDate().getMinutes() / 60,
-          endTime:
-            data.endTime.toDate().getHours() +
-            data.endTime.toDate().getMinutes() / 60,
-          date: data.date,
-          sport: data.sport,
-          amount: data.totalAmount, // Map totalAmount to amount for display
-          userPhotoURL: "", // Placeholder, will be populated from cache
-          court:
-            data.courtId === "badminton_2"
-              ? 2
-              : data.courtId === "badminton_1"
-                ? 1
-                : undefined,
+          startTime: startHour,
+          endTime: endHour,
+          amount: data.totalAmount || data.amount,
+          court: courtNumber,
         };
+
+        if (
+          !booking.userPhotoURL &&
+          booking.userId &&
+          !currentCache[booking.userId]
+        ) {
+          missingUserIds.add(booking.userId);
+        }
+
+        tempBookings.push(booking);
       });
 
-      // Identify userIds that are not in cache (check REF)
-      const userIdsToFetch = Array.from(
-        new Set(
-          bookings
-            .map((b) => b.userId)
-            .filter((uid) => uid && !userCacheRef.current[uid]),
-        ),
-      );
-
-      let cacheUpdated = false;
-      let newCache = { ...userCacheRef.current };
-
-      if (userIdsToFetch.length > 0) {
-        // Fetch users in batches of 10 (Firestore limit for 'in' queries)
+      // Fetch missing users if any
+      if (missingUserIds.size > 0) {
+        const ids = Array.from(missingUserIds);
+        // Chunk requests if needed (limit is 10 for 'in' query, but let's do chunks of 10)
         const chunks = [];
-        for (let i = 0; i < userIdsToFetch.length; i += 10) {
-          chunks.push(userIdsToFetch.slice(i, i + 10));
+        for (let i = 0; i < ids.length; i += 10) {
+          chunks.push(ids.slice(i, i + 10));
         }
 
         for (const chunk of chunks) {
-          const userQuery = query(
+          const usersQ = query(
             collection(db, "users"),
             where(documentId(), "in", chunk),
           );
-          const userSnapshot = await getDocs(userQuery);
-          userSnapshot.forEach((doc) => {
-            const data = doc.data();
-            if (data.photoURL) {
-              newCache[doc.id] = data.photoURL;
-              cacheUpdated = true;
+          const usersSnap = await getDocs(usersQ);
+          usersSnap.forEach((uDoc) => {
+            const uData = uDoc.data();
+            if (uData.photoURL) {
+              currentCache[uDoc.id] = uData.photoURL;
             }
           });
         }
+        userCacheRef.current = currentCache;
+        setUserCache(currentCache);
       }
 
-      if (cacheUpdated) {
-        userCacheRef.current = newCache;
-        setUserCache(newCache);
-      }
+      // Distribute bookings with updated cache
+      tempBookings.forEach((booking) => {
+        if (
+          !booking.userPhotoURL &&
+          booking.userId &&
+          currentCache[booking.userId]
+        ) {
+          booking.userPhotoURL = currentCache[booking.userId];
+        }
 
-      // Populate userPhotoURL from latest cache
-      const enrichedBookings = bookings.map((b) => ({
-        ...b,
-        userPhotoURL: newCache[b.userId] || "",
-      }));
+        const sportUpper = booking.sport?.toUpperCase() || "";
+        let groundKey = "";
 
-      // Group by ground key
-      const grouped: Record<string, any[]> = {
-        Football: [],
-        Badminton: [],
-      };
+        if (sportUpper === "FOOTBALL" || sportUpper === "CRICKET") {
+          groundKey = "Football";
+        } else if (sportUpper === "BADMINTON") {
+          groundKey = "Badminton";
+        } else {
+          // Fallback based on name if sport is missing or different
+          const sportName = String(booking.sport || "").toLowerCase();
+          if (sportName.includes("foot") || sportName.includes("cric"))
+            groundKey = "Football";
+          else if (sportName.includes("badm")) groundKey = "Badminton";
+          else groundKey = "Football"; // Default to Football
+        }
 
-      enrichedBookings.forEach((b) => {
-        const gk =
-          b.sport === "Badminton" || b.sport === "BADMINTON"
-            ? "Badminton"
-            : "Football";
-        grouped[gk].push(b);
+        if (groundKey) {
+          if (!bookingsByGround[groundKey]) bookingsByGround[groundKey] = [];
+          bookingsByGround[groundKey].push(booking);
+        }
       });
 
-      setGroundBookings(grouped);
+      setGroundBookings(bookingsByGround);
     });
 
     return () => unsubscribe();
-  }, []); // Empty dependency array is now safe because we use ref for cache
-  // Better approach: Separate effect for fetching users? Or manual trigger?
-  // Current approach re-runs the whole snapshot listener which is inefficient.
-  // Ideally: Listener updates bookings. Effect on bookings updates cache.
-  // But snapshot listener inside useEffect is tricky with dependency array.
-  // Let's stick to the current logic but optimize deps.
-  // ACTUALLY: userCache in dependency array will cause infinite loop if snapshot updates userCache which triggers effect which creates new snapshot listener.
-  // FIX: Remove userCache from dependency array and use functional state update or refs.
-  // BUT: access to latest userCache is needed inside snapshot callback.
-  // BETTER FIX: Split into two effects.
-
-  // Implementation Plan for this tool call:
-  // 1. Just fix the createBooking call first to resolve the lint error.
-  // 2. Add the fetching logic in a cleaner way in a subsequent step if too complex for one edit.
-  // Let's try to do it all but carefully. I will use a separate effect for fetching users.
-
-  // Wait, I can't easily change the entire structure in one ReplaceChunk safely if it spans too much.
-  // I will just fix the createBooking call error first.
+  }, [user]);
 
   const getGroundKey = (s: string) =>
     s === "Cricket" || s === "Football" ? "Football" : "Badminton";
 
-  const handleAddBooking = async () => {
+  const handleInitiateBooking = async () => {
     if (!user) {
       setView("profile");
       setIsModalOpen(false);
@@ -183,21 +203,36 @@ export default function Home() {
         : "badminton_2"
       : undefined;
 
+    // Store booking data and open payment modal
+    setPendingBookingData({
+      start: startDate,
+      end: endDate,
+      sport: selectedSport.toUpperCase() as SportType,
+      courtId: specificCourtId,
+    });
+    setIsModalOpen(false);
+    setIsPaymentModalOpen(true);
+  };
+
+  const handleConfirmPayment = async (screenshotBase64: string) => {
+    if (!user || !pendingBookingData) return;
+
     const { success, error } = await createBooking(
       user.uid,
       userData?.name || "User",
       userData?.phone || user.phoneNumber || "",
-      selectedSport.toUpperCase() as SportType,
-      startDate,
-      endDate,
-      // userData?.photoURL removed
-      specificCourtId,
+      pendingBookingData.sport,
+      pendingBookingData.start,
+      pendingBookingData.end,
+      pendingBookingData.courtId,
+      screenshotBase64,
+      userData?.photoURL || user.photoURL || undefined,
     );
 
     if (success) {
-      setIsModalOpen(false);
+      setIsPaymentModalOpen(false);
+      setPendingBookingData(null);
       // Stay on current view instead of navigating to history
-      // setView("history");
     } else {
       throw new Error(error);
     }
@@ -205,7 +240,7 @@ export default function Home() {
 
   return (
     <div className="min-h-screen bg-[#f8fafc] dark:bg-zinc-950 font-sans overflow-hidden">
-      <div className="fixed top-0 left-0 w-full h-[300px] bg-gradient-to-b from-[#d9f99d] to-transparent opacity-40 dark:from-lime-900/30 -z-10" />
+      {/* ... (background and views) */}
       {view === "home" && (
         <HomeView
           categories={CATEGORIES}
@@ -236,6 +271,7 @@ export default function Home() {
       )}
       {view === "profile" && <ProfileView />}
       <BottomNav view={view} setView={setView} />
+
       {isModalOpen && (
         <BookingModal
           selectedSport={selectedSport}
@@ -248,7 +284,7 @@ export default function Home() {
           newBookingEnd={newBookingEnd}
           setNewBookingEnd={setNewBookingEnd}
           onClose={() => setIsModalOpen(false)}
-          onConfirm={handleAddBooking}
+          onConfirm={handleInitiateBooking}
           calculateAmount={(s, e, sp) =>
             Math.max(
               0,
@@ -260,6 +296,17 @@ export default function Home() {
           }
         />
       )}
+
+      {isPaymentModalOpen && pendingBookingData && (
+        <PaymentModal
+          amount={70}
+          sport={pendingBookingData.sport}
+          userPhone={userData?.phone || user?.phoneNumber || ""}
+          onClose={() => setIsPaymentModalOpen(false)}
+          onConfirm={handleConfirmPayment}
+        />
+      )}
+
       {/* Mandatory Phone Prompt */}
       {user && userData && !userData.phone && <PhoneModal />}
     </div>

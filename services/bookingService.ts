@@ -127,6 +127,8 @@ export async function createBooking(
   startTime: Date,
   endTime: Date,
   specificCourtId?: string,
+  paymentScreenshot?: string,
+  userPhotoURL?: string,
 ): Promise<{ success: boolean; bookingId?: string; error?: string }> {
   try {
     const result = await runTransaction(db, async (transaction) => {
@@ -166,18 +168,19 @@ export async function createBooking(
         userId,
         userName,
         userPhone,
+        userPhotoURL,
         courtId,
         sport,
         startTime: Timestamp.fromDate(startTime),
         endTime: Timestamp.fromDate(endTime),
         date: startTime.toISOString().split("T")[0],
-        status: "HOLDING",
+        status: "PAYMENT_SUBMITTED",
         totalAmount: pricing.totalAmount,
         reservationFee: pricing.reservationFee,
         remainingAmount: pricing.remainingAmount,
         isRemainingPaid: false,
         holdExpiresAt: Timestamp.fromDate(
-          new Date(Date.now() + HOLD_DURATION_MS),
+          new Date(Date.now() + 24 * 60 * 60 * 1000), // 24h hold for admin check
         ),
         createdAt: serverTimestamp() as Timestamp,
         updatedAt: serverTimestamp() as Timestamp,
@@ -185,12 +188,27 @@ export async function createBooking(
 
       transaction.set(bookingRef, bookingData);
 
+      // Create Payment Record
+      if (paymentScreenshot) {
+        const paymentRef = doc(collection(db, "payments"));
+        const paymentData = {
+          bookingId: bookingRef.id,
+          userId,
+          amount: pricing.reservationFee,
+          paymentType: "RESERVATION",
+          screenshotUrl: paymentScreenshot, // Base64 string for now
+          status: "PENDING",
+          createdAt: serverTimestamp(),
+        };
+        transaction.set(paymentRef, paymentData);
+      }
+
       // Add history
       const historyRef = doc(collection(db, "booking_history"));
       transaction.set(historyRef, {
         bookingId: bookingRef.id,
         action: "CREATED",
-        newStatus: "HOLDING",
+        newStatus: "PAYMENT_SUBMITTED",
         changedBy: "USER",
         changedByUserId: userId,
         timestamp: serverTimestamp(),

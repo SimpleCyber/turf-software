@@ -147,7 +147,7 @@ export default function BookingModal({
             {loading ? (
               <Loader2 className="w-6 h-6 animate-spin" />
             ) : (
-              "Hold this Slot"
+              "Pay ₹70 to Book"
             )}
           </button>
         </div>
