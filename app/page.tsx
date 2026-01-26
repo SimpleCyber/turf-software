@@ -48,8 +48,24 @@ export default function Home() {
   const [selectedSport, setSelectedSport] = useState("Football");
   const [selectedCourt, setSelectedCourt] = useState<1 | 2>(1);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [newBookingStart, setNewBookingStart] = useState("09:00");
-  const [newBookingEnd, setNewBookingEnd] = useState("10:00");
+  const getNextHourTimes = () => {
+    const now = new Date();
+    const nextHour = (now.getHours() + 1) % 24;
+    const endHour = (nextHour + 1) % 24;
+    return {
+      start: `${nextHour.toString().padStart(2, "0")}:00`,
+      end: `${endHour.toString().padStart(2, "0")}:00`,
+    };
+  };
+
+  const [newBookingStart, setNewBookingStart] = useState("");
+  const [newBookingEnd, setNewBookingEnd] = useState("");
+
+  useEffect(() => {
+    const { start, end } = getNextHourTimes();
+    setNewBookingStart(start);
+    setNewBookingEnd(end);
+  }, []);
   const [groundBookings, setGroundBookings] = useState<Record<string, any[]>>(
     {},
   );
@@ -300,6 +316,9 @@ export default function Home() {
           turfs={TURFS}
           onOpenBooking={(s) => {
             setSelectedSport(s);
+            const { start, end } = getNextHourTimes();
+            setNewBookingStart(start);
+            setNewBookingEnd(end);
             setView("booking");
           }}
         />
@@ -313,6 +332,9 @@ export default function Home() {
             if (!user) {
               setView("profile");
             } else {
+              const { start, end } = getNextHourTimes();
+              setNewBookingStart(start);
+              setNewBookingEnd(end);
               setIsModalOpen(true);
             }
           }}

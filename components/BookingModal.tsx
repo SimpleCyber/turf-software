@@ -191,22 +191,50 @@ function TimeInput({
   value: string;
   onChange: (v: string) => void;
 }) {
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    let val = e.target.value.replace(/\D/g, ""); // Only digits
+    if (val.length > 4) val = val.slice(0, 4);
+
+    if (val.length >= 3) {
+      val = val.slice(0, 2) + ":" + val.slice(2);
+    }
+
+    // Auto-complete or validate or just pass back
+    // We'll let the user type and only update if it looks like a time eventually
+    // but for responsive UI we update state as they type
+    onChange(val);
+  };
+
+  const handleBlur = () => {
+    // Basic validation on blur to ensure HH:MM format
+    if (!value.includes(":") && value.length === 2) {
+      onChange(value + ":00");
+    } else if (value.length === 1) {
+      onChange("0" + value + ":00");
+    } else if (value.length === 4 && value.includes(":")) {
+      // e.g. 9:00 -> 09:00
+      const [h, m] = value.split(":");
+      onChange(h.padStart(2, "0") + ":" + m.padStart(2, "0"));
+    }
+  };
+
   return (
     <div>
       <label className="block text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-2 px-1">
         {label}
       </label>
       <input
-        type="time"
+        type="text"
+        inputMode="numeric"
+        placeholder="HH:MM"
         value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onClick={(e) => {
-          if ("showPicker" in e.currentTarget) {
-            (e.currentTarget as any).showPicker();
-          }
-        }}
-        className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-2xl py-4 px-6 text-lg font-black outline-none focus:ring-2 focus:ring-lime-400 shadow-inner text-zinc-900 dark:text-white cursor-pointer dark:[color-scheme:dark]"
+        onChange={handleInputChange}
+        onBlur={handleBlur}
+        className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-2xl py-4 px-6 text-lg font-black outline-none focus:ring-2 focus:ring-lime-400 shadow-inner text-zinc-900 dark:text-white cursor-text dark:[color-scheme:dark]"
       />
+      <p className="text-[8px] font-bold text-zinc-400 mt-1 px-1 opacity-50 uppercase">
+        24h Format
+      </p>
     </div>
   );
 }
