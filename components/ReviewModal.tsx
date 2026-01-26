@@ -56,7 +56,7 @@ export default function ReviewModal({
       if (booking.userPhone) {
         const message = getUserNotificationMessage(booking, true);
         const link = generateWhatsAppLink(booking.userPhone, message);
-        window.open(link, "_blank");
+        window.location.href = link;
       }
       onUpdate();
       onClose();
@@ -78,7 +78,7 @@ export default function ReviewModal({
       if (booking.userPhone) {
         const message = getUserNotificationMessage(booking, false);
         const link = generateWhatsAppLink(booking.userPhone, message);
-        window.open(link, "_blank");
+        window.location.href = link;
       }
       onUpdate();
       onClose();

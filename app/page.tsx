@@ -278,11 +278,14 @@ export default function Home() {
 
         const message = getAdminRequestMessage(tempBooking);
         const link = generateWhatsAppLink(adminPhone, message);
-        window.open(link, "_blank");
+
+        // Use window.location.href instead of window.open to avoid pop-up blockers
+        // and ensure reliable redirect on mobile devices
+        window.location.href = link;
       }
       setIsPaymentModalOpen(false);
       setPendingBookingData(null);
-      // Stay on current view instead of navigating to history
+      // Stay on current view or the redirect will take over
     } else {
       throw new Error(error);
     }
