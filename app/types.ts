@@ -2,6 +2,7 @@ export type SportType = "FOOTBALL" | "CRICKET" | "BADMINTON";
 
 export type Booking = {
   id: string | number;
+  userId?: string;
   sport: string;
   startTime: number; // hour (0-23)
   endTime: number;

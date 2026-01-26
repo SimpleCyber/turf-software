@@ -7,11 +7,16 @@ import HistoryItem from "./HistoryItem";
 
 type HistoryViewProps = {
   groundBookings: Record<string, Booking[]>;
+  userId?: string;
 };
 
-export default function HistoryView({ groundBookings }: HistoryViewProps) {
+export default function HistoryView({
+  groundBookings,
+  userId,
+}: HistoryViewProps) {
   const allBookings = Object.values(groundBookings)
     .flat()
+    .filter((booking) => !userId || booking.userId === userId)
     .sort((a, b) => {
       if (a.date !== b.date) return b.date.localeCompare(a.date);
       return String(b.id).localeCompare(String(a.id));

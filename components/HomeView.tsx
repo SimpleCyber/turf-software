@@ -18,17 +18,31 @@ export default function HomeView({
 }: HomeViewProps) {
   return (
     <main className="max-w-md mx-auto px-5 pt-8 h-screen overflow-y-auto no-scrollbar pb-32">
-      <div className="relative mb-8">
-        <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none">
-          <div className="w-8 h-8 bg-[#d9f99d] rounded-full flex items-center justify-center">
-            <Search className="w-4 h-4 text-black" />
+      <div className="flex gap-3 mb-8">
+        <div className="relative flex-1">
+          <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none">
+            <div className="w-8 h-8 bg-[#d9f99d] rounded-full flex items-center justify-center">
+              <Search className="w-4 h-4 text-black" />
+            </div>
           </div>
+          <input
+            type="text"
+            placeholder="Search turf"
+            className="w-full bg-white dark:bg-zinc-900 rounded-full py-4 pl-16 pr-6 shadow-sm border-none focus:ring-2 focus:ring-[#d9f99d] outline-none text-sm"
+          />
         </div>
-        <input
-          type="text"
-          placeholder="Search your favorite turf"
-          className="w-full bg-white dark:bg-zinc-900 rounded-full py-4 pl-16 pr-6 shadow-sm border-none focus:ring-2 focus:ring-[#d9f99d] outline-none text-sm"
-        />
+        <button
+          onClick={() => onOpenBooking("Football")}
+          className="w-14 h-14 bg-white dark:bg-zinc-900 rounded-2xl flex items-center justify-center shadow-sm text-xl active:scale-95 transition-transform"
+        >
+          ⚽
+        </button>
+        <button
+          onClick={() => onOpenBooking("Badminton")}
+          className="w-14 h-14 bg-white dark:bg-zinc-900 rounded-2xl flex items-center justify-center shadow-sm text-xl active:scale-95 transition-transform"
+        >
+          🏸
+        </button>
       </div>
 
       <section className="mb-8">

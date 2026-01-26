@@ -126,12 +126,34 @@ export async function createBooking(
   sport: SportType,
   startTime: Date,
   endTime: Date,
-  userPhotoURL?: string,
+  specificCourtId?: string,
 ): Promise<{ success: boolean; bookingId?: string; error?: string }> {
   try {
     const result = await runTransaction(db, async (transaction) => {
       // Find court
-      const courtId = await findAvailableCourt(sport, startTime, endTime);
+      let courtId = specificCourtId;
+
+      if (courtId) {
+        // Check if the specific court is available
+        const { available } = await checkSlotAvailability(
+          courtId,
+          startTime,
+          endTime,
+        );
+        if (!available) {
+          throw new Error(
+            "Selected court is not available for this time slot.",
+          );
+        }
+      } else {
+        // Auto-assign available court
+        const availableCourtId = await findAvailableCourt(
+          sport,
+          startTime,
+          endTime,
+        );
+        courtId = availableCourtId || undefined;
+      }
 
       if (!courtId) {
         throw new Error("This slot is no longer available.");
@@ -144,7 +166,6 @@ export async function createBooking(
         userId,
         userName,
         userPhone,
-        userPhotoURL: userPhotoURL || "",
         courtId,
         sport,
         startTime: Timestamp.fromDate(startTime),

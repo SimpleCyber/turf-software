@@ -5,6 +5,7 @@ import { useState } from "react";
 
 type BookingModalProps = {
   selectedSport: string;
+  setSelectedSport: (sport: string) => void;
   isBadminton: boolean;
   selectedCourt: 1 | 2;
   setSelectedCourt: (court: 1 | 2) => void;
@@ -19,6 +20,7 @@ type BookingModalProps = {
 
 export default function BookingModal({
   selectedSport,
+  setSelectedSport,
   isBadminton,
   selectedCourt,
   setSelectedCourt,
@@ -45,7 +47,7 @@ export default function BookingModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/70 backdrop-blur-md z-[100] flex items-end sm:items-center justify-center p-4">
+    <div className="fixed inset-0 bg-black/70 backdrop-blur-md z-[100] flex items-end justify-center p-4">
       <div className="bg-white dark:bg-zinc-950 w-full max-w-sm rounded-[40px] p-8 shadow-2xl transition-all animate-in slide-in-from-bottom duration-500 overflow-hidden relative">
         <div className="absolute top-0 left-0 w-full h-1 bg-lime-400 opacity-20" />
 
@@ -73,7 +75,7 @@ export default function BookingModal({
         )}
 
         <div className="space-y-6">
-          {isBadminton && (
+          {isBadminton ? (
             <div>
               <label className="block text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-3 px-1">
                 Choose Court
@@ -86,6 +88,23 @@ export default function BookingModal({
                     className={`flex-1 py-3 rounded-xl text-xs font-black transition-all ${selectedCourt === c ? "bg-white dark:bg-zinc-800 shadow-sm text-lime-500" : "text-zinc-400"}`}
                   >
                     COURT {c}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div>
+              <label className="block text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-3 px-1">
+                Choose Sport
+              </label>
+              <div className="flex gap-3 bg-zinc-50 dark:bg-zinc-900 p-1.5 rounded-2xl border border-zinc-100 dark:border-zinc-800">
+                {["Football", "Cricket"].map((sport) => (
+                  <button
+                    key={sport}
+                    onClick={() => setSelectedSport(sport)}
+                    className={`flex-1 py-3 rounded-xl text-xs font-black uppercase transition-all ${selectedSport === sport ? "bg-white dark:bg-zinc-800 shadow-sm text-lime-500" : "text-zinc-400"}`}
+                  >
+                    {sport}
                   </button>
                 ))}
               </div>
@@ -155,7 +174,12 @@ function TimeInput({
         type="time"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-2xl py-4 px-6 text-lg font-black outline-none focus:ring-2 focus:ring-lime-400 shadow-inner"
+        onClick={(e) => {
+          if ("showPicker" in e.currentTarget) {
+            (e.currentTarget as any).showPicker();
+          }
+        }}
+        className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-2xl py-4 px-6 text-lg font-black outline-none focus:ring-2 focus:ring-lime-400 shadow-inner text-zinc-900 dark:text-white cursor-pointer dark:[color-scheme:dark]"
       />
     </div>
   );
