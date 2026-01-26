@@ -7,18 +7,8 @@ export const CATEGORIES: Category[] = [
 ];
 
 export const TURFS: Turf[] = [
-  {
+   {
     id: 1,
-    name: "Football Arena",
-    sport: "Football",
-    location: "Football free available",
-    price: 400,
-    duration: "hour",
-    rating: 4.8,
-    image: "/football_turf.png",
-  },
-  {
-    id: 2,
     name: "Badminton Court",
     sport: "Badminton",
     location: "Rackets free available",
@@ -26,6 +16,16 @@ export const TURFS: Turf[] = [
     duration: "hour",
     rating: 4.5,
     image: "/badminton_turf.png",
+  },
+  {
+    id: 2,
+    name: "Football Arena",
+    sport: "Football",
+    location: "Football free available",
+    price: 400,
+    duration: "hour",
+    rating: 4.8,
+    image: "/football_turf.png",
   },
   {
     id: 3,
