@@ -5,6 +5,9 @@ export interface GlobalSettings {
   advancePaymentAmount: number;
   upiId: string;
   adminPhone: string;
+  priceCricket: number;
+  priceFootball: number;
+  priceBadminton: number;
 }
 
 const SETTINGS_DOC_ID = "global";
@@ -22,6 +25,9 @@ export async function getGlobalSettings(): Promise<GlobalSettings> {
         advancePaymentAmount: 70,
         upiId: "upiid@5enter",
         adminPhone: "9000000000",
+        priceCricket: 400,
+        priceFootball: 400,
+        priceBadminton: 300,
       };
       await setDoc(docRef, defaultSettings);
       return defaultSettings;
@@ -32,6 +38,9 @@ export async function getGlobalSettings(): Promise<GlobalSettings> {
       advancePaymentAmount: 70,
       upiId: "upiid@5enter",
       adminPhone: "9000000000",
+      priceCricket: 400,
+      priceFootball: 400,
+      priceBadminton: 300,
     };
   }
 }

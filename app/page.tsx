@@ -82,6 +82,9 @@ export default function Home() {
   const [advancePayment, setAdvancePayment] = useState(70);
   const [upiId, setUpiId] = useState("upiid@5enter");
   const [adminPhone, setAdminPhone] = useState("");
+  const [priceCricket, setPriceCricket] = useState(400);
+  const [priceFootball, setPriceFootball] = useState(400);
+  const [priceBadminton, setPriceBadminton] = useState(300);
   const [reviewingBooking, setReviewingBooking] = useState<any | null>(null);
 
   useEffect(() => {
@@ -89,6 +92,9 @@ export default function Home() {
       setAdvancePayment(settings.advancePaymentAmount);
       setUpiId(settings.upiId || "upiid@5enter");
       setAdminPhone(settings.adminPhone || "9000000000");
+      setPriceCricket(settings.priceCricket || 400);
+      setPriceFootball(settings.priceFootball || 400);
+      setPriceBadminton(settings.priceBadminton || 300);
     });
   }, []);
 
@@ -269,7 +275,6 @@ export default function Home() {
       pendingBookingData.courtId,
       screenshotBase64,
       userData?.photoURL || user.photoURL || undefined,
-      advancePayment,
     );
 
     if (success) {
@@ -313,7 +318,15 @@ export default function Home() {
       {view === "home" && (
         <HomeView
           categories={CATEGORIES}
-          turfs={TURFS}
+          turfs={TURFS.map((t) => ({
+            ...t,
+            price:
+              t.sport === "Football"
+                ? priceFootball
+                : t.sport === "Badminton"
+                  ? priceBadminton
+                  : priceCricket,
+          }))}
           onOpenBooking={(s) => {
             setSelectedSport(s);
             const { start, end } = getNextHourTimes();
@@ -383,15 +396,21 @@ export default function Home() {
           onConfirm={handleInitiateBooking}
           existingBookings={groundBookings[getGroundKey(selectedSport)] || []}
           reservationFee={advancePayment}
-          calculateAmount={(s, e, sp) =>
-            Math.max(
+          calculateAmount={(s, e, sp) => {
+            const hRate =
+              sp === "Badminton"
+                ? priceBadminton
+                : sp === "Cricket"
+                  ? priceCricket
+                  : priceFootball;
+            return Math.max(
               0,
               (parseInt(e.split(":")[0]) +
                 parseInt(e.split(":")[1]) / 60 -
                 (parseInt(s.split(":")[0]) + parseInt(s.split(":")[1]) / 60)) *
-                (sp === "Badminton" ? 300 : 400),
-            )
-          }
+                hRate,
+            );
+          }}
         />
       )}
 

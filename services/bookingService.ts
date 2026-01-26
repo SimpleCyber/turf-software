@@ -18,6 +18,7 @@ import {
   SPORT_TO_COURT_MAP,
   PRICING,
 } from "@/types/firebase";
+import { getGlobalSettings } from "./settingsService";
 
 const HOLD_DURATION_MS = 5 * 60 * 1000; // 5 minutes
 
@@ -94,15 +95,17 @@ export function calculateBookingPrice(
   sport: SportType,
   startTime: Date,
   endTime: Date,
-  customReservationFee?: number,
+  settings?: any, // Accept global settings
 ): { totalAmount: number; reservationFee: number; remainingAmount: number } {
   const durationHours =
     (endTime.getTime() - startTime.getTime()) / (1000 * 60 * 60);
 
-  const baseRate =
+  let baseRate =
     sport === "BADMINTON"
-      ? PRICING.BADMINTON_PER_HOUR
-      : PRICING.GROUND_PER_HOUR;
+      ? settings?.priceBadminton || PRICING.BADMINTON_PER_HOUR
+      : sport === "CRICKET"
+        ? settings?.priceCricket || PRICING.GROUND_PER_HOUR
+        : settings?.priceFootball || PRICING.GROUND_PER_HOUR;
 
   const startHour = startTime.getHours();
   const isPeakHour =
@@ -110,7 +113,8 @@ export function calculateBookingPrice(
 
   const rate = isPeakHour ? baseRate * PRICING.PEAK_HOUR_MULTIPLIER : baseRate;
   const totalAmount = Math.round(rate * durationHours);
-  const reservationFee = customReservationFee ?? PRICING.RESERVATION_FEE;
+  const reservationFee =
+    settings?.advancePaymentAmount ?? PRICING.RESERVATION_FEE;
   const remainingAmount = totalAmount - reservationFee;
 
   return { totalAmount, reservationFee, remainingAmount };
@@ -130,9 +134,9 @@ export async function createBooking(
   specificCourtId?: string,
   paymentScreenshot?: string,
   userPhotoURL?: string,
-  customReservationFee?: number,
 ): Promise<{ success: boolean; bookingId?: string; error?: string }> {
   try {
+    const settings = await getGlobalSettings();
     const result = await runTransaction(db, async (transaction) => {
       // Find court
       let courtId = specificCourtId;
@@ -167,7 +171,7 @@ export async function createBooking(
         sport,
         startTime,
         endTime,
-        customReservationFee,
+        settings,
       );
 
       const bookingRef = doc(collection(db, "bookings"));
