@@ -9,6 +9,10 @@ import {
   rejectBooking,
 } from "@/services/adminService";
 import { useAuth } from "@/contexts/AuthContext";
+import {
+  generateWhatsAppLink,
+  getUserNotificationMessage,
+} from "@/lib/whatsappUtils";
 
 type ReviewModalProps = {
   booking: Booking;
@@ -49,6 +53,11 @@ export default function ReviewModal({
       user.uid,
     );
     if (success) {
+      if (booking.userPhone) {
+        const message = getUserNotificationMessage(booking, true);
+        const link = generateWhatsAppLink(booking.userPhone, message);
+        window.open(link, "_blank");
+      }
       onUpdate();
       onClose();
     } else {
@@ -66,6 +75,11 @@ export default function ReviewModal({
       rejectionReason,
     );
     if (success) {
+      if (booking.userPhone) {
+        const message = getUserNotificationMessage(booking, false);
+        const link = generateWhatsAppLink(booking.userPhone, message);
+        window.open(link, "_blank");
+      }
       onUpdate();
       onClose();
     } else {

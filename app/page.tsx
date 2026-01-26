@@ -28,6 +28,10 @@ import ReviewModal from "@/components/ReviewModal";
 
 import { db } from "@/lib/firebase";
 import { getGlobalSettings } from "@/services/settingsService";
+import {
+  generateWhatsAppLink,
+  getAdminRequestMessage,
+} from "@/lib/whatsappUtils";
 
 export default function Home() {
   const { user, userData, isAdmin } = useAuth();
@@ -61,12 +65,14 @@ export default function Home() {
   } | null>(null);
   const [advancePayment, setAdvancePayment] = useState(70);
   const [upiId, setUpiId] = useState("upiid@5enter");
+  const [adminPhone, setAdminPhone] = useState("");
   const [reviewingBooking, setReviewingBooking] = useState<any | null>(null);
 
   useEffect(() => {
     getGlobalSettings().then((settings) => {
       setAdvancePayment(settings.advancePaymentAmount);
       setUpiId(settings.upiId || "upiid@5enter");
+      setAdminPhone(settings.adminPhone || "9000000000");
     });
   }, []);
 
@@ -251,6 +257,29 @@ export default function Home() {
     );
 
     if (success) {
+      if (adminPhone) {
+        // Construct a temporal booking object for the message
+        const tempBooking = {
+          sport: pendingBookingData.sport,
+          startTime:
+            pendingBookingData.start.getHours() +
+            pendingBookingData.start.getMinutes() / 60,
+          endTime:
+            pendingBookingData.end.getHours() +
+            pendingBookingData.end.getMinutes() / 60,
+          userName: userData?.name || user?.displayName || "User",
+          userPhone: userData?.phone || user?.phoneNumber || "",
+          court: pendingBookingData.courtId?.includes("_1")
+            ? 1
+            : pendingBookingData.courtId?.includes("_2")
+              ? 2
+              : undefined,
+        } as any;
+
+        const message = getAdminRequestMessage(tempBooking);
+        const link = generateWhatsAppLink(adminPhone, message);
+        window.open(link, "_blank");
+      }
       setIsPaymentModalOpen(false);
       setPendingBookingData(null);
       // Stay on current view instead of navigating to history

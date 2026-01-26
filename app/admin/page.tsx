@@ -28,6 +28,7 @@ export default function AdminDashboard() {
   );
   const [advancePayment, setAdvancePayment] = useState(70);
   const [upiId, setUpiId] = useState("");
+  const [adminPhone, setAdminPhone] = useState("");
   const [isUpdatingSettings, setIsUpdatingSettings] = useState(false);
   const [showSaveSuccess, setShowSaveSuccess] = useState(false);
   const [userCache, setUserCache] = useState<Record<string, string>>({});
@@ -37,7 +38,8 @@ export default function AdminDashboard() {
   useEffect(() => {
     getGlobalSettings().then((settings) => {
       setAdvancePayment(settings.advancePaymentAmount);
-      setUpiId(settings.upiId || "satyamyadav9uv-1@okaxis");
+      setUpiId(settings.upiId || "upiid@5enter");
+      setAdminPhone(settings.adminPhone || "9000000000");
     });
   }, []);
 
@@ -143,6 +145,7 @@ export default function AdminDashboard() {
       await updateGlobalSettings({
         advancePaymentAmount: advancePayment,
         upiId: upiId,
+        adminPhone: adminPhone,
       });
       setShowSaveSuccess(true);
       setTimeout(() => setShowSaveSuccess(false), 3000);
@@ -364,6 +367,18 @@ export default function AdminDashboard() {
                       value={upiId}
                       onChange={(e) => setUpiId(e.target.value)}
                       placeholder="example@upi"
+                      className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-sm"
+                    />
+                  </div>
+                  <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-100 dark:border-zinc-800">
+                    <label className="text-[8px] font-black text-zinc-400 uppercase tracking-tighter block mb-1">
+                      Admin WhatsApp Number
+                    </label>
+                    <input
+                      type="text"
+                      value={adminPhone}
+                      onChange={(e) => setAdminPhone(e.target.value)}
+                      placeholder="9XXXXXXXXX"
                       className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-sm"
                     />
                   </div>

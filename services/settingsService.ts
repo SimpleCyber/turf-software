@@ -4,6 +4,7 @@ import { db } from "@/lib/firebase";
 export interface GlobalSettings {
   advancePaymentAmount: number;
   upiId: string;
+  adminPhone: string;
 }
 
 const SETTINGS_DOC_ID = "global";
@@ -20,6 +21,7 @@ export async function getGlobalSettings(): Promise<GlobalSettings> {
       const defaultSettings: GlobalSettings = {
         advancePaymentAmount: 70,
         upiId: "upiid@5enter",
+        adminPhone: "9000000000",
       };
       await setDoc(docRef, defaultSettings);
       return defaultSettings;
@@ -29,6 +31,7 @@ export async function getGlobalSettings(): Promise<GlobalSettings> {
     return {
       advancePaymentAmount: 70,
       upiId: "upiid@5enter",
+      adminPhone: "9000000000",
     };
   }
 }

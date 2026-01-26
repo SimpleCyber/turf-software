@@ -4,6 +4,7 @@ export type Booking = {
   id: string | number;
   userId?: string;
   userName?: string;
+  userPhone?: string;
   sport: string;
   startTime: number; // hour (0-23)
   endTime: number;
