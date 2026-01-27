@@ -29,8 +29,9 @@ export default function BookingView({
     month: "short",
   });
   const hours = Array.from({ length: 24 }, (_, i) => i);
+  const now = new Date();
+  const todayISO = `${now.getFullYear()}-${(now.getMonth() + 1).toString().padStart(2, "0")}-${now.getDate().toString().padStart(2, "0")}`;
   const groundKey = getGroundKey(selectedSport);
-  const todayISO = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD
   const currentBookings = (groundBookings[groundKey] || []).filter(
     (b) => b.date === todayISO,
   );

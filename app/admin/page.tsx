@@ -60,6 +60,7 @@ export default function AdminDashboard() {
         priceFootball: priceFootball,
         priceBadminton: priceBadminton,
       });
+      console.log(`[AdminSettings] Settings updated successfully`);
       setShowSaveSuccess(true);
       setTimeout(() => setShowSaveSuccess(false), 3000);
     } catch (error) {
@@ -73,7 +74,10 @@ export default function AdminDashboard() {
     s === "Cricket" || s === "Football" ? "Football" : "Badminton";
 
   // Calculate collection stats
-  const todayStr = new Date().toISOString().split("T")[0];
+  const now = new Date();
+  const todayStr = `${now.getFullYear()}-${(now.getMonth() + 1).toString().padStart(2, "0")}-${now.getDate().toString().padStart(2, "0")}`;
+
+  console.log(`[AdminDashboard] Calculating stats for date: ${todayStr}`);
   const allBookingsToday = Object.values(groundBookings)
     .flat()
     .filter((b) => b.date === todayStr);
@@ -184,9 +188,7 @@ export default function AdminDashboard() {
                 isBadminton={getGroundKey(selectedSport) === "Badminton"}
                 currentBookings={(
                   groundBookings[getGroundKey(selectedSport)] || []
-                ).filter(
-                  (b) => b.date === new Date().toLocaleDateString("en-CA"),
-                )}
+                ).filter((b) => b.date === todayStr)}
                 onBookingClick={(booking) => {
                   if (
                     booking.status === "PAYMENT_SUBMITTED" ||

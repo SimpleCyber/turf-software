@@ -108,6 +108,10 @@ export default function Home() {
     const endDate = new Date(today);
     endDate.setHours(parseInt(endParts[0]), parseInt(endParts[1]), 0, 0);
 
+    console.log(
+      `[handleInitiateBooking] Initiating for ${selectedSport}: ${startDate.toLocaleString()} to ${endDate.toLocaleString()}`,
+    );
+
     if (endDate <= startDate) {
       throw new Error("End time must be after start time");
     }
@@ -144,6 +148,8 @@ export default function Home() {
       screenshotBase64,
       userData?.photoURL || user.photoURL || undefined,
     );
+
+    console.log(`[handleConfirmPayment] Result:`, { success, error });
 
     if (success) {
       if (adminPhone) {
@@ -289,7 +295,11 @@ export default function Home() {
           onConfirm={handleInitiateBooking}
           existingBookings={(
             groundBookings[getGroundKey(selectedSport)] || []
-          ).filter((b) => b.date === new Date().toLocaleDateString("en-CA"))}
+          ).filter((b) => {
+            const now = new Date();
+            const todayISO = `${now.getFullYear()}-${(now.getMonth() + 1).toString().padStart(2, "0")}-${now.getDate().toString().padStart(2, "0")}`;
+            return b.date === todayISO;
+          })}
           reservationFee={advancePayment}
           calculateAmount={(s, e, sp) => {
             const hRate =

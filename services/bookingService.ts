@@ -35,6 +35,10 @@ export async function checkSlotAvailability(
   const startTs = Timestamp.fromDate(startTime);
   const endTs = Timestamp.fromDate(endTime);
 
+  console.log(
+    `[checkSlotAvailability] Checking: ${courtId} from ${startTime.toLocaleString()} to ${endTime.toLocaleString()}`,
+  );
+
   // Query for potentially overlapping bookings
   // A booking overlaps if: existingStart < newEnd AND existingEnd > newStart
   const q = query(
@@ -117,6 +121,10 @@ export function calculateBookingPrice(
     settings?.advancePaymentAmount ?? PRICING.RESERVATION_FEE;
   const remainingAmount = totalAmount - reservationFee;
 
+  console.log(
+    `[calculateBookingPrice] ${sport}: ${durationHours}h @ ${rate}/h. Total: ${totalAmount}, Remaining: ${remainingAmount}`,
+  );
+
   return { totalAmount, reservationFee, remainingAmount };
 }
 
@@ -136,6 +144,9 @@ export async function createBooking(
   userPhotoURL?: string,
 ): Promise<{ success: boolean; bookingId?: string; error?: string }> {
   try {
+    console.log(
+      `[createBooking] Initiating booking for ${userName} (${sport}) at ${startTime.toLocaleString()}`,
+    );
     const settings = await getGlobalSettings();
     const result = await runTransaction(db, async (transaction) => {
       // Find court
@@ -184,7 +195,7 @@ export async function createBooking(
         sport,
         startTime: Timestamp.fromDate(startTime),
         endTime: Timestamp.fromDate(endTime),
-        date: startTime.toISOString().split("T")[0],
+        date: `${startTime.getFullYear()}-${(startTime.getMonth() + 1).toString().padStart(2, "0")}-${startTime.getDate().toString().padStart(2, "0")}`,
         status: "PAYMENT_SUBMITTED",
         totalAmount: pricing.totalAmount,
         reservationFee: pricing.reservationFee,
@@ -228,8 +239,10 @@ export async function createBooking(
       return { success: true, bookingId: bookingRef.id };
     });
 
+    console.log(`[createBooking] Success! Booking ID: ${result.bookingId}`);
     return result;
   } catch (error: any) {
+    console.error(`[createBooking] Error:`, error);
     return { success: false, error: error.message };
   }
 }
