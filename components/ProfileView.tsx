@@ -106,11 +106,11 @@ export default function ProfileView() {
   }
 
   return (
-    <main className="max-w-full mx-auto px-5 pt-12 h-screen overflow-y-auto no-scrollbar pb-32">
+    <main className="max-w-xl mx-auto px-5 pt-8 h-screen overflow-y-auto no-scrollbar pb-32">
       <div className="flex flex-col items-center">
-        <div className="relative mb-8">
-          <div className="w-40 h-40 rounded-[56px] bg-gradient-to-tr from-[#d9f99d] to-lime-500 p-1.5 shadow-2xl rotate-3">
-            <div className="w-full h-full rounded-[48px] bg-white dark:bg-zinc-900 flex items-center justify-center overflow-hidden">
+        <div className="relative mb-6">
+          <div className="w-32 h-32 rounded-[48px] bg-gradient-to-tr from-[#d9f99d] to-lime-500 p-1 shadow-2xl rotate-3">
+            <div className="w-full h-full rounded-[40px] bg-white dark:bg-zinc-900 flex items-center justify-center overflow-hidden">
               {userData?.photoURL ? (
                 <img
                   src={userData.photoURL}
@@ -118,7 +118,7 @@ export default function ProfileView() {
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <User className="w-20 h-20 text-zinc-200" />
+                <User className="w-16 h-16 text-zinc-200" />
               )}
             </div>
           </div>
@@ -141,10 +141,10 @@ export default function ProfileView() {
             )}
           </button>
         </div>
-        <h2 className="text-3xl font-black text-zinc-900 dark:text-white mb-1">
+        <h2 className="text-2xl font-black text-zinc-900 dark:text-white mb-1">
           {userData?.name || "New Turfer"}
         </h2>
-        <p className="text-xs font-bold text-zinc-400 uppercase tracking-[0.2em] mb-12">
+        <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-[0.2em] mb-8">
           {userData?.isBlocked ? "Blocked Account" : "Premium Member"}
         </p>
         <div className="w-full grid md:grid-cols-2 gap-4">
@@ -155,7 +155,7 @@ export default function ProfileView() {
           />
 
           {/* Phone Number Field with Edit Option */}
-          <div className="bg-white dark:bg-zinc-900 p-6 rounded-[32px] flex items-center gap-5 shadow-sm border border-zinc-100 dark:border-zinc-800 relative overflow-hidden group">
+          <div className="bg-white dark:bg-zinc-900 p-5 rounded-[24px] flex items-center gap-5 shadow-sm border border-zinc-100 dark:border-zinc-800 relative overflow-hidden group">
             <div className="w-12 h-12 bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl flex items-center justify-center shrink-0">
               <Phone className="w-5 h-5 text-zinc-400" />
             </div>
@@ -231,7 +231,7 @@ function ProfileInfoCard({
   icon: React.ReactNode;
 }) {
   return (
-    <div className="bg-white dark:bg-zinc-900 p-6 rounded-[32px] flex items-center gap-5 shadow-sm border border-zinc-100 dark:border-zinc-800">
+    <div className="bg-white dark:bg-zinc-900 p-5 rounded-[24px] flex items-center gap-5 shadow-sm border border-zinc-100 dark:border-zinc-800">
       <div className="w-12 h-12 bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl flex items-center justify-center">
         {icon}
       </div>

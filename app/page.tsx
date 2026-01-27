@@ -24,14 +24,16 @@ import PaymentModal from "@/components/user/PaymentModal";
 import ReviewModal from "@/components/ReviewModal";
 
 export default function Home() {
-  const { user, userData, isAdmin } = useAuth();
+  const { user, userData, isAdmin, isSuperAdmin } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
-    if (isAdmin) {
+    if (isSuperAdmin) {
+      router.push("/super-admin");
+    } else if (isAdmin) {
       router.push("/admin");
     }
-  }, [isAdmin, router]);
+  }, [isAdmin, isSuperAdmin, router]);
   const [view, setView] = useState<"home" | "booking" | "history" | "profile">(
     "home",
   );

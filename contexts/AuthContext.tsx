@@ -24,6 +24,7 @@ interface AuthContextType {
   userData: User | null;
   loading: boolean;
   isAdmin: boolean;
+  isSuperAdmin: boolean;
   loginWithGoogle: () => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -110,13 +111,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     user?.email &&
     process.env.NEXT_PUBLIC_ADMIN_EMAILS?.split(",").includes(user.email);
 
+  const isSuperAdmin =
+    user?.email &&
+    process.env.NEXT_PUBLIC_SUPER_ADMIN_EMAILS?.split(",").includes(user.email);
+
   return (
     <AuthContext.Provider
       value={{
         user,
         userData,
         loading,
-        isAdmin: isAdmin || false, // Ensure isAdmin is always boolean
+        isAdmin: isAdmin || isSuperAdmin || false, // Super admin is also an admin
+        isSuperAdmin: isSuperAdmin || false,
         loginWithGoogle,
         logout,
       }}

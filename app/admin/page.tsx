@@ -132,7 +132,7 @@ export default function AdminDashboard() {
                   {new Date().toLocaleDateString("en-US", {
                     weekday: "short",
                     day: "numeric",
-                    month: "long",
+                    month: "short",
                   })}
                 </h2>
                 <p className="text-[10px] uppercase font-bold text-zinc-400 tracking-widest">

@@ -30,6 +30,13 @@ export interface User {
   email: string; // Made required for Google Auth
   photoURL?: string; // Base64 string
   isBlocked: boolean;
+  blockedAt?: Timestamp; // When the user was first blocked
+  lastPaidMonth?: string; // YYYY-MM
+  unblockRequest?: {
+    screenshotUrl: string;
+    status: "PENDING" | "REJECTED";
+    requestedAt: Timestamp;
+  };
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }

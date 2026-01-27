@@ -26,7 +26,7 @@ export default function BookingView({
   const today = new Date().toLocaleDateString("en-US", {
     weekday: "short",
     day: "numeric",
-    month: "long",
+    month: "short",
   });
   const hours = Array.from({ length: 24 }, (_, i) => i);
   const groundKey = getGroundKey(selectedSport);
