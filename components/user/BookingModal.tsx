@@ -18,6 +18,7 @@ type BookingModalProps = {
   calculateAmount: (start: string, end: string, sport: string) => number;
   existingBookings: any[];
   reservationFee: number;
+  isAdmin?: boolean;
 };
 
 export default function BookingModal({
@@ -35,6 +36,7 @@ export default function BookingModal({
   calculateAmount,
   existingBookings,
   reservationFee,
+  isAdmin,
 }: BookingModalProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -172,6 +174,8 @@ export default function BookingModal({
           >
             {loading ? (
               <Loader2 className="w-6 h-6 animate-spin" />
+            ) : isAdmin ? (
+              "Book Now"
             ) : (
               `Pay ₹${reservationFee} to Book`
             )}

@@ -17,6 +17,7 @@ export type Booking = {
   remainingAmount?: number;
   isRemainingPaid?: boolean;
   userPhotoURL?: string;
+  isAdminBooking?: boolean;
 };
 
 export type Turf = {

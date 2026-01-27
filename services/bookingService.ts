@@ -22,6 +22,17 @@ import { getGlobalSettings } from "./settingsService";
 
 const HOLD_DURATION_MS = 5 * 60 * 1000; // 5 minutes
 
+// Simple utility to remove undefined fields from an object
+function sanitizeData(obj: any) {
+  const sanitized = { ...obj };
+  Object.keys(sanitized).forEach((key) => {
+    if (sanitized[key] === undefined) {
+      delete sanitized[key];
+    }
+  });
+  return sanitized;
+}
+
 // ============================================
 // CHECK SLOT AVAILABILITY (Overlap Detection)
 // ============================================
@@ -142,10 +153,11 @@ export async function createBooking(
   specificCourtId?: string,
   paymentScreenshot?: string,
   userPhotoURL?: string,
+  isAdmin?: boolean,
 ): Promise<{ success: boolean; bookingId?: string; error?: string }> {
   try {
     console.log(
-      `[createBooking] Initiating booking for ${userName} (${sport}) at ${startTime.toLocaleString()}`,
+      `[createBooking] Initiating booking for ${userName} (${sport}) at ${startTime.toLocaleString()}${isAdmin ? " [ADMIN]" : ""}`,
     );
     const settings = await getGlobalSettings();
     const result = await runTransaction(db, async (transaction) => {
@@ -196,11 +208,12 @@ export async function createBooking(
         startTime: Timestamp.fromDate(startTime),
         endTime: Timestamp.fromDate(endTime),
         date: `${startTime.getFullYear()}-${(startTime.getMonth() + 1).toString().padStart(2, "0")}-${startTime.getDate().toString().padStart(2, "0")}`,
-        status: "PAYMENT_SUBMITTED",
+        status: isAdmin ? "CONFIRMED" : "PAYMENT_SUBMITTED",
         totalAmount: pricing.totalAmount,
         reservationFee: pricing.reservationFee,
         remainingAmount: pricing.remainingAmount,
-        isRemainingPaid: false,
+        isRemainingPaid: isAdmin || false,
+        isAdminBooking: isAdmin || undefined,
         holdExpiresAt: Timestamp.fromDate(
           new Date(Date.now() + 24 * 60 * 60 * 1000), // 24h hold for admin check
         ),
@@ -208,10 +221,10 @@ export async function createBooking(
         updatedAt: serverTimestamp() as Timestamp,
       };
 
-      transaction.set(bookingRef, bookingData);
+      transaction.set(bookingRef, sanitizeData(bookingData));
 
       // Create Payment Record
-      if (paymentScreenshot) {
+      if (paymentScreenshot && !isAdmin) {
         const paymentRef = doc(collection(db, "payments"));
         const paymentData = {
           bookingId: bookingRef.id,
@@ -222,16 +235,16 @@ export async function createBooking(
           status: "PENDING",
           createdAt: serverTimestamp(),
         };
-        transaction.set(paymentRef, paymentData);
+        transaction.set(paymentRef, sanitizeData(paymentData));
       }
 
       // Add history
       const historyRef = doc(collection(db, "booking_history"));
       transaction.set(historyRef, {
         bookingId: bookingRef.id,
-        action: "CREATED",
-        newStatus: "PAYMENT_SUBMITTED",
-        changedBy: "USER",
+        action: isAdmin ? "ADMIN_CONFIRMED" : "CREATED",
+        newStatus: isAdmin ? "CONFIRMED" : "PAYMENT_SUBMITTED",
+        changedBy: isAdmin ? "ADMIN" : "USER",
         changedByUserId: userId,
         timestamp: serverTimestamp(),
       });

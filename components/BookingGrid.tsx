@@ -61,6 +61,7 @@ export default function BookingGrid({
         {currentBookings.map((booking) => {
           const isPending = booking.status === "PAYMENT_SUBMITTED";
           const isConfirmed = booking.status === "CONFIRMED";
+          const isAdminBooking = booking.isAdminBooking === true;
 
           return (
             <div
@@ -69,11 +70,13 @@ export default function BookingGrid({
               className={`absolute mx-1 rounded-2xl px-3 py-2 border-l-4 shadow-xl flex flex-col justify-center overflow-hidden transition-all ${
                 onBookingClick ? "cursor-pointer active:scale-95" : ""
               } ${
-                isPending
-                  ? "bg-gradient-to-br from-amber-300 to-orange-500 dark:from-amber-600 dark:to-orange-800 border-orange-700"
-                  : isConfirmed
-                    ? "bg-gradient-to-br from-lime-300 to-lime-500 dark:from-lime-600 dark:to-lime-800 border-lime-700"
-                    : "bg-zinc-200 dark:bg-zinc-800 border-zinc-400 opacity-50"
+                isAdminBooking
+                  ? "bg-gradient-to-br from-blue-300 to-blue-500 dark:from-blue-600 dark:to-blue-800 border-blue-700"
+                  : isPending
+                    ? "bg-gradient-to-br from-amber-300 to-orange-500 dark:from-amber-600 dark:to-orange-800 border-orange-700"
+                    : isConfirmed
+                      ? "bg-gradient-to-br from-lime-300 to-lime-500 dark:from-lime-600 dark:to-lime-800 border-lime-700"
+                      : "bg-zinc-200 dark:bg-zinc-800 border-zinc-400 opacity-50"
               }`}
               style={{
                 top: `${booking.startTime * 80 + 16}px`,
@@ -109,13 +112,21 @@ export default function BookingGrid({
                     {isPending ? "PENDING REVIEW" : "Reserved"}
                   </p>
                 </div>
-                {booking.userPhotoURL && (
+                {booking.userPhotoURL ? (
                   <div className="w-15 h-15 rounded-2xl -mt-8 overflow-hidden border border-black/10 dark:border-white/10 shrink-0">
                     <img
                       src={booking.userPhotoURL}
                       alt="User"
                       className="w-full h-full object-cover"
                     />
+                  </div>
+                ) : (
+                  <div className="w-15 h-15 rounded-2xl -mt-8 bg-black/5 dark:bg-white/5 flex items-center justify-center border border-black/10 dark:border-white/10 shrink-0">
+                    <span className="text-[10px] font-black text-black/40 dark:text-white/40">
+                      {(booking.userName || booking.userPhone || "?")
+                        .charAt(0)
+                        .toUpperCase()}
+                    </span>
                   </div>
                 )}
               </div>

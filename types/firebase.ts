@@ -103,6 +103,7 @@ export interface Booking {
   updatedAt: Timestamp;
   confirmedAt?: Timestamp;
   completedAt?: Timestamp;
+  isAdminBooking?: boolean;
 }
 
 // ============================================
