@@ -19,12 +19,16 @@ import { doc, updateDoc, serverTimestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 
 export default function ProfileView() {
-  const { user, userData, loading, logout } = useAuth();
+  const { user, userData, isAdmin, isSuperAdmin, loading, logout } = useAuth();
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [isEditingPhone, setIsEditingPhone] = useState(false);
   const [newPhone, setNewPhone] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Determine if we should use the wide admin layout or narrow user layout
+  const isPrivileged = isAdmin || isSuperAdmin;
+  const containerWidth = isPrivileged ? "max-w-2xl" : "max-w-md";
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -106,7 +110,9 @@ export default function ProfileView() {
   }
 
   return (
-    <main className="max-w-2xl mx-auto px-5 pt-8 h-screen overflow-y-auto no-scrollbar pb-32">
+    <main
+      className={`${containerWidth} mx-auto px-5 pt-8 h-screen overflow-y-auto no-scrollbar pb-32`}
+    >
       <div className="flex flex-col items-center">
         <div className="relative mb-6">
           <div className="w-32 h-32 rounded-[48px] bg-gradient-to-tr from-[#d9f99d] to-lime-500 p-1 shadow-2xl rotate-3">
@@ -147,7 +153,9 @@ export default function ProfileView() {
         <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-[0.2em] mb-8">
           {userData?.isBlocked ? "Blocked Account" : "Premium Member"}
         </p>
-        <div className="w-full grid md:grid-cols-2 gap-4">
+        <div
+          className={`w-full grid ${isPrivileged ? "md:grid-cols-2" : "grid-cols-1"} gap-4`}
+        >
           <ProfileInfoCard
             label="Email Address"
             value={userData?.email || user.email || "Not set"}
