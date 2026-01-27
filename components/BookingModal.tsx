@@ -1,7 +1,7 @@
 "use client";
 
 import { X, Calendar, Loader2 } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 
 type BookingModalProps = {
   selectedSport: string;
@@ -138,12 +138,12 @@ export default function BookingModal({
           )}
 
           <div className="grid grid-cols-2 gap-4">
-            <TimeInput
+            <TimeSelect
               label="Start Time"
               value={newBookingStart}
               onChange={setNewBookingStart}
             />
-            <TimeInput
+            <TimeSelect
               label="End Time"
               value={newBookingEnd}
               onChange={setNewBookingEnd}
@@ -182,7 +182,7 @@ export default function BookingModal({
   );
 }
 
-function TimeInput({
+function TimeSelect({
   label,
   value,
   onChange,
@@ -191,49 +191,86 @@ function TimeInput({
   value: string;
   onChange: (v: string) => void;
 }) {
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    let val = e.target.value.replace(/\D/g, ""); // Only digits
-    if (val.length > 4) val = val.slice(0, 4);
+  const [isOpen, setIsOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
 
-    if (val.length >= 3) {
-      val = val.slice(0, 2) + ":" + val.slice(2);
-    }
+  const times = Array.from({ length: 24 * 4 }, (_, i) => {
+    const h = Math.floor(i / 4)
+      .toString()
+      .padStart(2, "0");
+    const m = ((i % 4) * 15).toString().padStart(2, "0");
+    return `${h}:${m}`;
+  });
 
-    // Auto-complete or validate or just pass back
-    // We'll let the user type and only update if it looks like a time eventually
-    // but for responsive UI we update state as they type
-    onChange(val);
-  };
-
-  const handleBlur = () => {
-    // Basic validation on blur to ensure HH:MM format
-    if (!value.includes(":") && value.length === 2) {
-      onChange(value + ":00");
-    } else if (value.length === 1) {
-      onChange("0" + value + ":00");
-    } else if (value.length === 4 && value.includes(":")) {
-      // e.g. 9:00 -> 09:00
-      const [h, m] = value.split(":");
-      onChange(h.padStart(2, "0") + ":" + m.padStart(2, "0"));
-    }
-  };
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(event.target as Node)
+      ) {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   return (
-    <div>
+    <div className="relative" ref={dropdownRef}>
       <label className="block text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-2 px-1">
         {label}
       </label>
-      <input
-        type="text"
-        inputMode="numeric"
-        placeholder="HH:MM"
-        value={value}
-        onChange={handleInputChange}
-        onBlur={handleBlur}
-        className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-2xl py-4 px-6 text-lg font-black outline-none focus:ring-2 focus:ring-lime-400 shadow-inner text-zinc-900 dark:text-white cursor-text dark:[color-scheme:dark]"
-      />
+      <button
+        type="button"
+        onClick={() => setIsOpen(!isOpen)}
+        className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-2xl py-4 px-6 text-lg font-black outline-none focus:ring-2 focus:ring-lime-400 shadow-inner text-zinc-900 dark:text-white flex justify-between items-center transition-all active:scale-[0.98]"
+      >
+        <span>{value}</span>
+        <svg
+          width="12"
+          height="8"
+          viewBox="0 0 12 8"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          className={`text-zinc-400 transition-transform duration-300 ${isOpen ? "rotate-180" : ""}`}
+        >
+          <path
+            d="M1 1L6 6L11 1"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </button>
+
+      {isOpen && (
+        <div className="absolute top-full left-0 w-full mt-2 bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-2xl shadow-2xl z-[110] max-h-[220px] overflow-y-auto no-scrollbar animate-in fade-in zoom-in duration-200 origin-top p-1">
+          <div className="grid grid-cols-1 gap-1">
+            {times.map((t) => (
+              <button
+                key={t}
+                onClick={() => {
+                  onChange(t);
+                  setIsOpen(false);
+                }}
+                className={`w-full py-3 px-4 rounded-xl text-sm font-bold transition-all text-left flex items-center justify-between ${
+                  value === t
+                    ? "bg-lime-50 dark:bg-lime-900/20 text-lime-600"
+                    : "text-zinc-500 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                }`}
+              >
+                {t}
+                {value === t && (
+                  <div className="w-2 h-2 rounded-full bg-lime-500 shadow-sm shadow-lime-500/50" />
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <p className="text-[8px] font-bold text-zinc-400 mt-1 px-1 opacity-50 uppercase">
-        24h Format
+        24h Format • 15min intervals
       </p>
     </div>
   );
