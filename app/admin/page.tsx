@@ -188,10 +188,10 @@ export default function AdminDashboard() {
 
   return (
     <div className="min-h-screen bg-[#f8fafc] dark:bg-zinc-950 font-sans pb-32">
-      <div className="max-w-md mx-auto h-full flex flex-col">
+      <div className="max-w-7xl mx-auto h-full flex flex-col px-4 sm:px-6 lg:px-8">
         {view === "home" && (
           <main className="px-5 pt-8 overflow-y-auto no-scrollbar">
-            <div className="flex gap-3 mb-8">
+            <div className="flex gap-3 mb-8 items-center">
               <div className="relative flex-1">
                 <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none">
                   <div className="w-8 h-8 bg-[#d9f99d] rounded-full flex items-center justify-center">
@@ -201,32 +201,34 @@ export default function AdminDashboard() {
                 <input
                   type="text"
                   placeholder="Search turf"
-                  className="w-full bg-white dark:bg-zinc-900 rounded-full py-4 pl-16 pr-6 shadow-sm border-none focus:ring-2 focus:ring-[#d9f99d] outline-none text-sm"
+                  className="w-full bg-white dark:bg-zinc-900 rounded-full py-4 pl-14 sm:pl-16 pr-4 sm:pr-6 shadow-sm border-none focus:ring-2 focus:ring-[#d9f99d] outline-none text-xs sm:text-sm"
                 />
               </div>
-              <button
-                onClick={() => {
-                  setSelectedSport("Football");
-                  setView("calendar");
-                }}
-                className={`w-14 h-14 bg-white dark:bg-zinc-900 rounded-2xl flex items-center justify-center shadow-sm text-xl active:scale-95 transition-transform`}
-              >
-                ⚽
-              </button>
-              <button
-                onClick={() => {
-                  setSelectedSport("Badminton");
-                  setView("calendar");
-                }}
-                className={`w-14 h-14 bg-white dark:bg-zinc-900 rounded-2xl flex items-center justify-center shadow-sm text-xl active:scale-95 transition-transform`}
-              >
-                🏸
-              </button>
+              <div className="flex gap-2 sm:gap-3 shrink-0">
+                <button
+                  onClick={() => {
+                    setSelectedSport("Football");
+                    setView("calendar");
+                  }}
+                  className={`w-12 h-12 sm:w-14 sm:h-14 bg-white dark:bg-zinc-900 rounded-xl sm:rounded-2xl flex items-center justify-center shadow-sm text-lg sm:text-xl active:scale-95 transition-transform`}
+                >
+                  ⚽
+                </button>
+                <button
+                  onClick={() => {
+                    setSelectedSport("Badminton");
+                    setView("calendar");
+                  }}
+                  className={`w-12 h-12 sm:w-14 sm:h-14 bg-white dark:bg-zinc-900 rounded-xl sm:rounded-2xl flex items-center justify-center shadow-sm text-lg sm:text-xl active:scale-95 transition-transform`}
+                >
+                  🏸
+                </button>
+              </div>
             </div>
 
             {/* Collection Analytics Section */}
             <section className="mb-8">
-              <div className="bg-white dark:bg-zinc-900 rounded-[40px] p-8 shadow-sm border border-zinc-100 dark:border-zinc-800">
+              <div className="bg-white dark:bg-zinc-900 rounded-[40px] p-6 sm:p-8 shadow-sm border border-zinc-100 dark:border-zinc-800">
                 <div className="flex items-center gap-2 mb-8">
                   <div className="w-8 h-8 bg-[#d9f99d] rounded-xl flex items-center justify-center">
                     <TrendingUp className="w-4 h-4 text-black" />
@@ -236,109 +238,111 @@ export default function AdminDashboard() {
                   </h2>
                 </div>
 
-                {/* Pie Chart */}
-                <div className="relative w-56 h-56 mx-auto mb-8">
-                  <svg
-                    viewBox="0 0 100 100"
-                    className="w-full h-full -rotate-90"
-                  >
-                    {/* Background Circle */}
-                    <circle
-                      cx="50"
-                      cy="50"
-                      r="40"
-                      fill="transparent"
-                      stroke="currentColor"
-                      strokeWidth="12"
-                      className="text-zinc-50 dark:text-zinc-800"
-                    />
+                <div className="grid lg:grid-cols-2 gap-8 items-center">
+                  {/* Pie Chart */}
+                  <div className="relative w-48 h-48 sm:w-56 sm:h-56 mx-auto">
+                    <svg
+                      viewBox="0 0 100 100"
+                      className="w-full h-full -rotate-90"
+                    >
+                      {/* Background Circle */}
+                      <circle
+                        cx="50"
+                        cy="50"
+                        r="40"
+                        fill="transparent"
+                        stroke="currentColor"
+                        strokeWidth="12"
+                        className="text-zinc-50 dark:text-zinc-800"
+                      />
 
-                    {/* Segment Calculation Helpers */}
-                    {(() => {
-                      const total = stats.total || 1;
-                      const fPerc = (stats.football / total) * 100;
-                      const cPerc = (stats.cricket / total) * 100;
-                      const bPerc = (stats.badminton / total) * 100;
+                      {/* Segment Calculation Helpers */}
+                      {(() => {
+                        const total = stats.total || 1;
+                        const fPerc = (stats.football / total) * 100;
+                        const cPerc = (stats.cricket / total) * 100;
+                        const bPerc = (stats.badminton / total) * 100;
 
-                      return (
-                        <>
-                          {/* Football */}
-                          <circle
-                            cx="50"
-                            cy="50"
-                            r="40"
-                            fill="transparent"
-                            stroke="#d9f99d"
-                            strokeWidth="12"
-                            strokeDasharray={`${fPerc} ${Math.max(0, 100 - fPerc)}`}
-                            strokeDashoffset="0"
-                            pathLength="100"
-                            strokeLinecap="round"
-                          />
-                          {/* Cricket */}
-                          <circle
-                            cx="50"
-                            cy="50"
-                            r="40"
-                            fill="transparent"
-                            stroke="#bef264"
-                            strokeWidth="12"
-                            strokeDasharray={`${cPerc} ${Math.max(0, 100 - cPerc)}`}
-                            strokeDashoffset={`-${fPerc}`}
-                            pathLength="100"
-                            strokeLinecap="round"
-                          />
-                          {/* Badminton */}
-                          <circle
-                            cx="50"
-                            cy="50"
-                            r="40"
-                            fill="transparent"
-                            stroke="#84cc16"
-                            strokeWidth="12"
-                            strokeDasharray={`${bPerc} ${Math.max(0, 100 - bPerc)}`}
-                            strokeDashoffset={`-${fPerc + cPerc}`}
-                            pathLength="100"
-                            strokeLinecap="round"
-                          />
-                        </>
-                      );
-                    })()}
-                  </svg>
-                  <div className="absolute inset-0 flex flex-col items-center justify-center">
-                    <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-1">
-                      Total REVENUE
-                    </p>
-                    <p className="text-3xl font-black text-zinc-900 dark:text-white">
-                      ₹{stats.total}
-                    </p>
+                        return (
+                          <>
+                            {/* Football */}
+                            <circle
+                              cx="50"
+                              cy="50"
+                              r="40"
+                              fill="transparent"
+                              stroke="#d9f99d"
+                              strokeWidth="12"
+                              strokeDasharray={`${fPerc} ${Math.max(0, 100 - fPerc)}`}
+                              strokeDashoffset="0"
+                              pathLength="100"
+                              strokeLinecap="round"
+                            />
+                            {/* Cricket */}
+                            <circle
+                              cx="50"
+                              cy="50"
+                              r="40"
+                              fill="transparent"
+                              stroke="#bef264"
+                              strokeWidth="12"
+                              strokeDasharray={`${cPerc} ${Math.max(0, 100 - cPerc)}`}
+                              strokeDashoffset={`-${fPerc}`}
+                              pathLength="100"
+                              strokeLinecap="round"
+                            />
+                            {/* Badminton */}
+                            <circle
+                              cx="50"
+                              cy="50"
+                              r="40"
+                              fill="transparent"
+                              stroke="#84cc16"
+                              strokeWidth="12"
+                              strokeDasharray={`${bPerc} ${Math.max(0, 100 - bPerc)}`}
+                              strokeDashoffset={`-${fPerc + cPerc}`}
+                              pathLength="100"
+                              strokeLinecap="round"
+                            />
+                          </>
+                        );
+                      })()}
+                    </svg>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center">
+                      <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-1">
+                        Total REVENUE
+                      </p>
+                      <p className="text-2xl sm:text-3xl font-black text-zinc-900 dark:text-white">
+                        ₹{stats.total}
+                      </p>
+                    </div>
                   </div>
-                </div>
 
-                {/* Breakdown List */}
-                <div className="space-y-4">
-                  <BreakdownItem
-                    label="Football"
-                    amount={stats.football}
-                    color="bg-[#d9f99d]"
-                  />
-                  <BreakdownItem
-                    label="Cricket"
-                    amount={stats.cricket}
-                    color="bg-[#bef264]"
-                  />
-                  <BreakdownItem
-                    label="Badminton"
-                    amount={stats.badminton}
-                    color="bg-[#84cc16]"
-                  />
-                  <div className="pt-4 mt-4 border-t border-zinc-100 dark:border-zinc-800 flex justify-between items-center">
-                    <p className="text-xs font-black text-zinc-900 dark:text-white uppercase tracking-widest">
-                      Grand Total
-                    </p>
-                    <p className="text-xl font-black text-zinc-900 dark:text-white">
-                      ₹{stats.total}
-                    </p>
+                  {/* Breakdown List */}
+                  <div className="space-y-4">
+                    <BreakdownItem
+                      label="Football"
+                      amount={stats.football}
+                      color="bg-[#d9f99d]"
+                    />
+                    <BreakdownItem
+                      label="Cricket"
+                      amount={stats.cricket}
+                      color="bg-[#bef264]"
+                    />
+                    <BreakdownItem
+                      label="Badminton"
+                      amount={stats.badminton}
+                      color="bg-[#84cc16]"
+                    />
+                    <div className="pt-4 mt-4 border-t border-zinc-100 dark:border-zinc-800 flex justify-between items-center">
+                      <p className="text-xs font-black text-zinc-900 dark:text-white uppercase tracking-widest">
+                        Grand Total
+                      </p>
+                      <p className="text-xl font-black text-zinc-900 dark:text-white">
+                        ₹{stats.total}
+                      </p>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -349,47 +353,49 @@ export default function AdminDashboard() {
               <h2 className="text-xl font-bold mb-4 text-zinc-900 dark:text-zinc-100">
                 Settings
               </h2>
-              <div className="bg-white dark:bg-zinc-900 rounded-[32px] p-6 shadow-sm border border-zinc-100 dark:border-zinc-800">
+              <div className="bg-white dark:bg-zinc-900 rounded-[32px] p-6 sm:p-8 shadow-sm border border-zinc-100 dark:border-zinc-800">
                 <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-4">
                   Payment Settings
                 </p>
-                <div className="space-y-4">
-                  <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-100 dark:border-zinc-800">
-                    <label className="text-[8px] font-black text-zinc-400 uppercase tracking-tighter block mb-1">
-                      Advance Amount (₹)
-                    </label>
-                    <input
-                      type="number"
-                      value={advancePayment}
-                      onChange={(e) =>
-                        setAdvancePayment(Number(e.target.value))
-                      }
-                      className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-lg"
-                    />
-                  </div>
-                  <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-100 dark:border-zinc-800">
-                    <label className="text-[8px] font-black text-zinc-400 uppercase tracking-tighter block mb-1">
-                      UPI ID
-                    </label>
-                    <input
-                      type="text"
-                      value={upiId}
-                      onChange={(e) => setUpiId(e.target.value)}
-                      placeholder="example@upi"
-                      className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-sm"
-                    />
-                  </div>
-                  <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-100 dark:border-zinc-800">
-                    <label className="text-[8px] font-black text-zinc-400 uppercase tracking-tighter block mb-1">
-                      Admin WhatsApp Number
-                    </label>
-                    <input
-                      type="text"
-                      value={adminPhone}
-                      onChange={(e) => setAdminPhone(e.target.value)}
-                      placeholder="9XXXXXXXXX"
-                      className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-sm"
-                    />
+                <div className="space-y-6">
+                  <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-100 dark:border-zinc-800">
+                      <label className="text-[8px] font-black text-zinc-400 uppercase tracking-tighter block mb-1">
+                        Advance Amount (₹)
+                      </label>
+                      <input
+                        type="number"
+                        value={advancePayment}
+                        onChange={(e) =>
+                          setAdvancePayment(Number(e.target.value))
+                        }
+                        className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-lg"
+                      />
+                    </div>
+                    <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-100 dark:border-zinc-800">
+                      <label className="text-[8px] font-black text-zinc-400 uppercase tracking-tighter block mb-1">
+                        UPI ID
+                      </label>
+                      <input
+                        type="text"
+                        value={upiId}
+                        onChange={(e) => setUpiId(e.target.value)}
+                        placeholder="example@upi"
+                        className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-sm"
+                      />
+                    </div>
+                    <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-100 dark:border-zinc-800">
+                      <label className="text-[8px] font-black text-zinc-400 uppercase tracking-tighter block mb-1">
+                        Admin WhatsApp Number
+                      </label>
+                      <input
+                        type="text"
+                        value={adminPhone}
+                        onChange={(e) => setAdminPhone(e.target.value)}
+                        placeholder="9XXXXXXXXX"
+                        className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-sm"
+                      />
+                    </div>
                   </div>
 
                   {/* Pricing Section */}
@@ -397,9 +403,9 @@ export default function AdminDashboard() {
                     <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-4">
                       Hourly Pricing (₹)
                     </p>
-                    <div className="grid grid-cols-3 gap-3">
-                      <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-100 dark:border-zinc-800">
-                        <label className="text-[8px] font-black text-zinc-400 uppercase tracking-tighter block mb-1">
+                    <div className="grid grid-cols-3 gap-2 sm:gap-3">
+                      <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-3 sm:px-4 py-2 sm:py-3 border border-zinc-100 dark:border-zinc-800">
+                        <label className="text-[7px] sm:text-[8px] font-black text-zinc-400 uppercase tracking-tighter block mb-1">
                           Cricket
                         </label>
                         <input
@@ -408,11 +414,11 @@ export default function AdminDashboard() {
                           onChange={(e) =>
                             setPriceCricket(Number(e.target.value))
                           }
-                          className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-sm"
+                          className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-xs sm:text-sm"
                         />
                       </div>
-                      <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-100 dark:border-zinc-800">
-                        <label className="text-[8px] font-black text-zinc-400 uppercase tracking-tighter block mb-1">
+                      <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-3 sm:px-4 py-2 sm:py-3 border border-zinc-100 dark:border-zinc-800">
+                        <label className="text-[7px] sm:text-[8px] font-black text-zinc-400 uppercase tracking-tighter block mb-1">
                           Football
                         </label>
                         <input
@@ -421,11 +427,11 @@ export default function AdminDashboard() {
                           onChange={(e) =>
                             setPriceFootball(Number(e.target.value))
                           }
-                          className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-sm"
+                          className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-xs sm:text-sm"
                         />
                       </div>
-                      <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-100 dark:border-zinc-800">
-                        <label className="text-[8px] font-black text-zinc-400 uppercase tracking-tighter block mb-1">
+                      <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-3 sm:px-4 py-2 sm:py-3 border border-zinc-100 dark:border-zinc-800">
+                        <label className="text-[7px] sm:text-[8px] font-black text-zinc-400 uppercase tracking-tighter block mb-1">
                           Badminton
                         </label>
                         <input
@@ -434,7 +440,7 @@ export default function AdminDashboard() {
                           onChange={(e) =>
                             setPriceBadminton(Number(e.target.value))
                           }
-                          className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-sm"
+                          className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-xs sm:text-sm"
                         />
                       </div>
                     </div>
@@ -443,7 +449,7 @@ export default function AdminDashboard() {
                   <button
                     onClick={handleUpdateSettings}
                     disabled={isUpdatingSettings}
-                    className="w-full h-14 bg-[#d9f99d] rounded-2xl flex items-center justify-center shadow-lg active:scale-95 transition-transform disabled:opacity-50 gap-3"
+                    className="w-full md:w-auto md:px-12 h-14 bg-[#d9f99d] rounded-2xl flex items-center justify-center shadow-lg active:scale-95 transition-transform disabled:opacity-50 gap-3 ml-auto"
                   >
                     {isUpdatingSettings ? (
                       <Loader2 className="w-5 h-5 animate-spin text-black" />

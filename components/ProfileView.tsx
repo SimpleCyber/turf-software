@@ -106,7 +106,7 @@ export default function ProfileView() {
   }
 
   return (
-    <main className="max-w-md mx-auto px-5 pt-12 h-screen overflow-y-auto no-scrollbar pb-32">
+    <main className="max-w-full mx-auto px-5 pt-12 h-screen overflow-y-auto no-scrollbar pb-32">
       <div className="flex flex-col items-center">
         <div className="relative mb-8">
           <div className="w-40 h-40 rounded-[56px] bg-gradient-to-tr from-[#d9f99d] to-lime-500 p-1.5 shadow-2xl rotate-3">
@@ -147,7 +147,7 @@ export default function ProfileView() {
         <p className="text-xs font-bold text-zinc-400 uppercase tracking-[0.2em] mb-12">
           {userData?.isBlocked ? "Blocked Account" : "Premium Member"}
         </p>
-        <div className="w-full space-y-4">
+        <div className="w-full grid md:grid-cols-2 gap-4">
           <ProfileInfoCard
             label="Email Address"
             value={userData?.email || user.email || "Not set"}
