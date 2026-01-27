@@ -90,11 +90,7 @@ export function useBookings(user: any) {
       }
 
       tempBookings.forEach((booking) => {
-        if (
-          !booking.userPhotoURL &&
-          booking.userId &&
-          currentCache[booking.userId]
-        ) {
+        if (booking.userId && currentCache[booking.userId]) {
           booking.userPhotoURL = currentCache[booking.userId];
         }
         const sportUpper = booking.sport?.toUpperCase() || "";

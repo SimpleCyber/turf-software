@@ -123,7 +123,6 @@ export default function AdminDashboard() {
       endDate,
       specificCourtId,
       undefined, // no screenshot
-      userData?.photoURL || user.photoURL || undefined, // admin photo
       true, // isAdmin
     );
 

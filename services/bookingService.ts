@@ -152,7 +152,6 @@ export async function createBooking(
   endTime: Date,
   specificCourtId?: string,
   paymentScreenshot?: string,
-  userPhotoURL?: string,
   isAdmin?: boolean,
 ): Promise<{ success: boolean; bookingId?: string; error?: string }> {
   try {
@@ -202,7 +201,6 @@ export async function createBooking(
         userId,
         userName,
         userPhone,
-        userPhotoURL,
         courtId,
         sport,
         startTime: Timestamp.fromDate(startTime),

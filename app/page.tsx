@@ -146,7 +146,6 @@ export default function Home() {
       pendingBookingData.end,
       pendingBookingData.courtId,
       screenshotBase64,
-      userData?.photoURL || user.photoURL || undefined,
     );
 
     console.log(`[handleConfirmPayment] Result:`, { success, error });
