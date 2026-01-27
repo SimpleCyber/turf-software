@@ -137,6 +137,27 @@ export default function Home() {
   const handleConfirmPayment = async (screenshotBase64: string) => {
     if (!user || !pendingBookingData) return;
 
+    let imageUrl = screenshotBase64;
+
+    // Upload to Cloudinary if it's a base64 string
+    if (screenshotBase64.startsWith("data:image/")) {
+      try {
+        const uploadRes = await fetch("/api/upload", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ image: screenshotBase64 }),
+        });
+        const uploadData = await uploadRes.json();
+        if (uploadData.url) {
+          imageUrl = uploadData.url;
+        } else {
+          console.error("Cloudinary upload failed:", uploadData.error);
+        }
+      } catch (err) {
+        console.error("Failed to upload to Cloudinary:", err);
+      }
+    }
+
     const { success, error } = await createBooking(
       user.uid,
       userData?.name || "User",
@@ -145,7 +166,7 @@ export default function Home() {
       pendingBookingData.start,
       pendingBookingData.end,
       pendingBookingData.courtId,
-      screenshotBase64,
+      imageUrl,
     );
 
     console.log(`[handleConfirmPayment] Result:`, { success, error });
