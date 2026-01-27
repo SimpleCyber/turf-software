@@ -28,7 +28,10 @@ export default function BookingView({
   });
   const hours = Array.from({ length: 24 }, (_, i) => i);
   const groundKey = getGroundKey(selectedSport);
-  const currentBookings = groundBookings[groundKey] || [];
+  const todayISO = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD
+  const currentBookings = (groundBookings[groundKey] || []).filter(
+    (b) => b.date === todayISO,
+  );
   const isBadminton = groundKey === "Badminton";
 
   return (

@@ -12,6 +12,7 @@ import BookingModal from "@/components/BookingModal";
 import PhoneModal from "@/components/PhoneModal";
 import { useAuth } from "@/contexts/AuthContext";
 import { createBooking } from "@/services/bookingService";
+import LoginModal from "@/components/LoginModal";
 import { useRouter } from "next/navigation";
 import {
   collection,
@@ -48,6 +49,7 @@ export default function Home() {
   const [selectedSport, setSelectedSport] = useState("Football");
   const [selectedCourt, setSelectedCourt] = useState<1 | 2>(1);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const getNextHourTimes = () => {
     const now = new Date();
     const nextHour = (now.getHours() + 1) % 24;
@@ -370,6 +372,15 @@ export default function Home() {
           }}
         />
       )}
+      {/* Auto-open login modal if user is not logged in and tries to view history */}
+      {view === "history" && !user && !isLoginModalOpen && (
+        <div className="hidden">
+          {(() => {
+            setIsLoginModalOpen(true);
+            return null;
+          })()}
+        </div>
+      )}
       {view === "profile" && <ProfileView />}
       {reviewingBooking && (
         <ReviewModal
@@ -427,6 +438,14 @@ export default function Home() {
 
       {/* Mandatory Phone Prompt */}
       {user && userData && !userData.phone && <PhoneModal />}
+
+      <LoginModal
+        isOpen={isLoginModalOpen}
+        onClose={() => {
+          setIsLoginModalOpen(false);
+          if (!user) setView("home");
+        }}
+      />
     </div>
   );
 }
