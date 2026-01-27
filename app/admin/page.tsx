@@ -92,7 +92,7 @@ export default function AdminDashboard() {
 
   return (
     <div className="min-h-screen bg-[#f8fafc] dark:bg-zinc-950 font-sans pb-32">
-      <div className="max-w-7xl mx-auto h-full flex flex-col px-4 sm:px-6 lg:px-8">
+      <div className="max-w-7xl mx-auto h-full flex flex-col">
         {view === "home" && (
           <main className="flex-1 overflow-y-auto no-scrollbar">
             <AdminHeader

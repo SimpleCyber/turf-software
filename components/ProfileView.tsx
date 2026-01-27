@@ -106,7 +106,7 @@ export default function ProfileView() {
   }
 
   return (
-    <main className="max-w-xl mx-auto px-5 pt-8 h-screen overflow-y-auto no-scrollbar pb-32">
+    <main className="max-w-2xl mx-auto px-5 pt-8 h-screen overflow-y-auto no-scrollbar pb-32">
       <div className="flex flex-col items-center">
         <div className="relative mb-6">
           <div className="w-32 h-32 rounded-[48px] bg-gradient-to-tr from-[#d9f99d] to-lime-500 p-1 shadow-2xl rotate-3">

@@ -17,7 +17,7 @@ export default function AdminCollectionStats({
   stats,
 }: AdminCollectionStatsProps) {
   return (
-    <section className="mb-8">
+    <section className="mb-8 px-5">
       <div className="bg-white dark:bg-zinc-900 rounded-[40px] p-6 sm:p-8 shadow-sm border border-zinc-100 dark:border-zinc-800">
         <div className="flex items-center gap-2 mb-8">
           <div className="w-8 h-8 bg-[#d9f99d] rounded-xl flex items-center justify-center">
