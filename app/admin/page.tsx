@@ -90,12 +90,26 @@ export default function AdminDashboard() {
     { football: 0, cricket: 0, badminton: 0, total: 0 },
   );
 
+  // Calculate pending counts for notification bubbles (all pending, not just today)
+  const pendingCounts = Object.entries(groundBookings).reduce(
+    (acc, [ground, bookings]) => {
+      const pendingCount = bookings.filter(
+        (b) => b.status === "PAYMENT_SUBMITTED",
+      ).length;
+      if (ground === "Football") acc.football = pendingCount;
+      if (ground === "Badminton") acc.badminton = pendingCount;
+      return acc;
+    },
+    { football: 0, badminton: 0 },
+  );
+
   return (
     <div className="min-h-screen bg-[#f8fafc] dark:bg-zinc-950 font-sans pb-32">
       <div className="max-w-7xl mx-auto h-full flex flex-col">
         {view === "home" && (
           <main className="flex-1 overflow-y-auto no-scrollbar">
             <AdminHeader
+              pendingCounts={pendingCounts}
               onSportSelect={(sport) => {
                 setSelectedSport(sport);
                 setView("calendar");
@@ -142,15 +156,25 @@ export default function AdminDashboard() {
               <div className="flex gap-2">
                 <button
                   onClick={() => setSelectedSport("Football")}
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center shadow-sm text-lg ${selectedSport === "Football" ? "bg-[#d9f99d]" : "bg-zinc-100 dark:bg-zinc-900"}`}
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center shadow-sm text-lg relative ${selectedSport === "Football" ? "bg-[#d9f99d]" : "bg-zinc-100 dark:bg-zinc-900"}`}
                 >
                   ⚽
+                  {pendingCounts.football > 0 && (
+                    <span className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-[10px] font-black rounded-full flex items-center justify-center border-2 border-white dark:border-zinc-950 animate-pulse">
+                      {pendingCounts.football}
+                    </span>
+                  )}
                 </button>
                 <button
                   onClick={() => setSelectedSport("Badminton")}
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center shadow-sm text-lg ${selectedSport === "Badminton" ? "bg-[#d9f99d]" : "bg-zinc-100 dark:bg-zinc-900"}`}
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center shadow-sm text-lg relative ${selectedSport === "Badminton" ? "bg-[#d9f99d]" : "bg-zinc-100 dark:bg-zinc-900"}`}
                 >
                   🏸
+                  {pendingCounts.badminton > 0 && (
+                    <span className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-[10px] font-black rounded-full flex items-center justify-center border-2 border-white dark:border-zinc-950 animate-pulse">
+                      {pendingCounts.badminton}
+                    </span>
+                  )}
                 </button>
               </div>
             </div>
