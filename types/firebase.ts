@@ -30,6 +30,7 @@ export interface User {
   email: string; // Made required for Google Auth
   photoURL?: string; // Base64 string
   isBlocked: boolean;
+  role?: "admin" | "user";
   blockedAt?: Timestamp; // When the user was first blocked
   lastPaidMonth?: string; // YYYY-MM
   unblockRequest?: {

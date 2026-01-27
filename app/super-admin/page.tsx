@@ -8,6 +8,8 @@ import {
   toggleAdminBlock,
   updateAdminPaymentStatus,
   approveUnblockRequest,
+  addAdminByEmail,
+  removeAdminRole,
   SuperSettings,
 } from "@/services/superAdminService";
 import { User } from "@/types/firebase";
@@ -24,6 +26,8 @@ import {
   Eye,
   Check,
   X,
+  UserPlus,
+  Trash2,
 } from "lucide-react";
 
 export default function SuperAdminDashboard() {
@@ -40,6 +44,8 @@ export default function SuperAdminDashboard() {
     adminId: string;
     url: string;
   } | null>(null);
+  const [newAdminEmail, setNewAdminEmail] = useState("");
+  const [addingAdmin, setAddingAdmin] = useState(false);
 
   useEffect(() => {
     async function fetchData() {
@@ -128,6 +134,41 @@ export default function SuperAdminDashboard() {
       setSelectedScreenshot(null);
     } catch (error) {
       console.error("Error approving unblock:", error);
+    } finally {
+      setUpdatingAdmin(null);
+    }
+  };
+
+  const handleAddAdmin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newAdminEmail) return;
+    setAddingAdmin(true);
+    try {
+      const { success, error } = await addAdminByEmail(newAdminEmail);
+      if (success) {
+        setNewAdminEmail("");
+        // Refresh admin list
+        const updatedAdmins = await getAllAdmins();
+        setAdmins(updatedAdmins);
+        alert("Admin added successfully!");
+      } else {
+        alert(error || "Failed to add admin");
+      }
+    } catch (error) {
+      console.error("Error adding admin:", error);
+    } finally {
+      setAddingAdmin(false);
+    }
+  };
+
+  const handleRemoveAdmin = async (userId: string) => {
+    if (!confirm("Are you sure you want to remove this admin?")) return;
+    setUpdatingAdmin(userId);
+    try {
+      await removeAdminRole(userId);
+      setAdmins(admins.filter((a) => a.id !== userId));
+    } catch (error) {
+      console.error("Error removing admin:", error);
     } finally {
       setUpdatingAdmin(null);
     }
@@ -237,6 +278,41 @@ export default function SuperAdminDashboard() {
                     <Save className="w-5 h-5" />
                   )}
                   Save Config
+                </button>
+              </form>
+            </div>
+
+            {/* Add Admin Section */}
+            <div className="bg-white dark:bg-zinc-900 rounded-[2.5rem] p-8 shadow-sm border border-zinc-100 dark:border-zinc-800">
+              <h2 className="text-xl font-bold text-zinc-900 dark:text-white mb-6 flex items-center gap-2">
+                <UserPlus className="w-5 h-5 text-lime-500" />
+                Add New Admin
+              </h2>
+              <form onSubmit={handleAddAdmin} className="space-y-4">
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-zinc-400 uppercase tracking-wider">
+                    User Email Address
+                  </label>
+                  <input
+                    type="email"
+                    value={newAdminEmail}
+                    onChange={(e) => setNewAdminEmail(e.target.value)}
+                    className="w-full bg-zinc-50 dark:bg-zinc-800/50 border-none rounded-2xl p-4 font-bold text-zinc-900 dark:text-white focus:ring-2 focus:ring-lime-500 transition-all outline-none"
+                    placeholder="admin@example.com"
+                    required
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={addingAdmin}
+                  className="w-full bg-lime-500 text-white font-black py-4 rounded-2xl flex items-center justify-center gap-2 active:scale-95 transition-all disabled:opacity-50"
+                >
+                  {addingAdmin ? (
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                  ) : (
+                    <UserPlus className="w-5 h-5" />
+                  )}
+                  Promote to Admin
                 </button>
               </form>
             </div>
@@ -388,6 +464,14 @@ export default function SuperAdminDashboard() {
                                 ) : (
                                   <Ban className="w-5 h-5" />
                                 )}
+                              </button>
+                              <button
+                                onClick={() => handleRemoveAdmin(admin.id)}
+                                disabled={updatingAdmin === admin.id}
+                                className="p-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-400 hover:text-red-500 transition-all"
+                                title="Remove Admin Role"
+                              >
+                                <Trash2 className="w-5 h-5" />
                               </button>
                             </div>
                           </td>

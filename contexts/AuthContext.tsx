@@ -107,9 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const isAdmin =
-    user?.email &&
-    process.env.NEXT_PUBLIC_ADMIN_EMAILS?.split(",").includes(user.email);
+  const isAdmin = userData?.role === "admin";
 
   const isSuperAdmin =
     user?.email &&

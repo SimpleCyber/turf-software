@@ -63,21 +63,8 @@ export async function updateSuperSettings(
 
 export async function getAllAdmins(): Promise<User[]> {
   try {
-    // In this app, admins are identified by their emails in .env
-    // But we need to fetch their User documents from Firestore to block them
-    const adminEmails = process.env.NEXT_PUBLIC_ADMIN_EMAILS?.split(",") || [];
-    const superAdminEmails =
-      process.env.NEXT_PUBLIC_SUPER_ADMIN_EMAILS?.split(",") || [];
-
-    // Only fetch regular admins, exclude super admins from the list
-    const regularAdminEmails = adminEmails.filter(
-      (email) => !superAdminEmails.includes(email),
-    );
-
-    if (regularAdminEmails.length === 0) return [];
-
     const usersRef = collection(db, "users");
-    const q = query(usersRef, where("email", "in", regularAdminEmails));
+    const q = query(usersRef, where("role", "==", "admin"));
     const querySnapshot = await getDocs(q);
 
     return querySnapshot.docs.map((doc) => ({
@@ -87,6 +74,49 @@ export async function getAllAdmins(): Promise<User[]> {
   } catch (error) {
     console.error("Error fetching admins:", error);
     return [];
+  }
+}
+
+export async function addAdminByEmail(
+  email: string,
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const usersRef = collection(db, "users");
+    const q = query(usersRef, where("email", "==", email));
+    const querySnapshot = await getDocs(q);
+
+    if (querySnapshot.empty) {
+      return {
+        success: false,
+        error: "User not found with this email. They must log in once first.",
+      };
+    }
+
+    const userDoc = querySnapshot.docs[0];
+    const userRef = doc(db, "users", userDoc.id);
+
+    await updateDoc(userRef, {
+      role: "admin",
+      updatedAt: serverTimestamp(),
+    });
+
+    return { success: true };
+  } catch (error: any) {
+    console.error("Error adding admin:", error);
+    return { success: false, error: error.message };
+  }
+}
+
+export async function removeAdminRole(userId: string): Promise<void> {
+  try {
+    const userRef = doc(db, "users", userId);
+    await updateDoc(userRef, {
+      role: "user", // Or remove the field entirely if preferred
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    console.error("Error removing admin role:", error);
+    throw error;
   }
 }
 
