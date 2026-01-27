@@ -1,7 +1,8 @@
 "use client";
 
-import { Calendar } from "lucide-react";
+import { Calendar, Loader2 } from "lucide-react";
 import { Booking } from "@/app/types";
+import LazyImage from "./LazyImage";
 
 type BookingGridProps = {
   hours: number[];
@@ -113,13 +114,11 @@ export default function BookingGrid({
                   </p>
                 </div>
                 {booking.userPhotoURL ? (
-                  <div className="w-15 h-15 rounded-2xl -mt-8 overflow-hidden border border-black/10 dark:border-white/10 shrink-0">
-                    <img
-                      src={booking.userPhotoURL}
-                      alt="User"
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
+                  <LazyImage
+                    src={booking.userPhotoURL}
+                    alt="User"
+                    className="w-15 h-15 rounded-2xl -mt-8 overflow-hidden border border-black/10 dark:border-white/10 shrink-0"
+                  />
                 ) : (
                   <div className="w-15 h-15 rounded-2xl -mt-8 bg-black/5 dark:bg-white/5 flex items-center justify-center border border-black/10 dark:border-white/10 shrink-0">
                     <span className="text-[10px] font-black text-black/40 dark:text-white/40">

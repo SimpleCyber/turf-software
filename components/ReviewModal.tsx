@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { X, Check, AlertCircle, Loader2 } from "lucide-react";
 import { Booking } from "@/app/types";
+import LazyImage from "./LazyImage";
 import {
   getPaymentForBooking,
   approveBooking,
@@ -168,10 +169,10 @@ export default function ReviewModal({
                 <Loader2 className="w-8 h-8 text-lime-500 animate-spin" />
               </div>
             ) : payment?.screenshotUrl ? (
-              <img
+              <LazyImage
                 src={payment.screenshotUrl}
                 alt="Payment Proof"
-                className="w-full h-full object-contain"
+                className="w-full h-full"
               />
             ) : (
               <div className="absolute inset-0 flex flex-col items-center justify-center text-zinc-400">
