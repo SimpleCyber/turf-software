@@ -90,11 +90,11 @@ export default function AdminDashboard() {
     { football: 0, cricket: 0, badminton: 0, total: 0 },
   );
 
-  // Calculate pending counts for notification bubbles (all pending, not just today)
+  // Calculate pending counts for notification bubbles (today's pending only)
   const pendingCounts = Object.entries(groundBookings).reduce(
     (acc, [ground, bookings]) => {
       const pendingCount = bookings.filter(
-        (b) => b.status === "PAYMENT_SUBMITTED",
+        (b) => b.status === "PAYMENT_SUBMITTED" && b.date === todayStr,
       ).length;
       if (ground === "Football") acc.football = pendingCount;
       if (ground === "Badminton") acc.badminton = pendingCount;
