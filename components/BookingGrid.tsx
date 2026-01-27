@@ -2,7 +2,7 @@
 
 import { Calendar, Loader2 } from "lucide-react";
 import { Booking } from "@/app/types";
-import LazyImage from "./LazyImage";
+import BookingItem from "./BookingItem";
 
 type BookingGridProps = {
   hours: number[];
@@ -59,79 +59,14 @@ export default function BookingGrid({
             )}
           </div>
         ))}
-        {currentBookings.map((booking) => {
-          const isPending = booking.status === "PAYMENT_SUBMITTED";
-          const isConfirmed = booking.status === "CONFIRMED";
-          const isAdminBooking = booking.isAdminBooking === true;
-
-          return (
-            <div
-              key={booking.id}
-              onClick={() => onBookingClick?.(booking)}
-              className={`absolute mx-1 rounded-2xl px-3 py-2 border-l-4 shadow-xl flex flex-col justify-center overflow-hidden transition-all ${
-                onBookingClick ? "cursor-pointer active:scale-95" : ""
-              } ${
-                isAdminBooking
-                  ? "bg-gradient-to-br from-blue-300 to-blue-500 dark:from-blue-600 dark:to-blue-800 border-blue-700"
-                  : isPending
-                    ? "bg-gradient-to-br from-amber-300 to-orange-500 dark:from-amber-600 dark:to-orange-800 border-orange-700"
-                    : isConfirmed
-                      ? "bg-gradient-to-br from-lime-300 to-lime-500 dark:from-lime-600 dark:to-lime-800 border-lime-700"
-                      : "bg-zinc-200 dark:bg-zinc-800 border-zinc-400 opacity-50"
-              }`}
-              style={{
-                top: `${booking.startTime * 80 + 16}px`,
-                height: `${(booking.endTime - booking.startTime) * 80 - 4}px`,
-                left: isBadminton ? (booking.court === 2 ? "50%" : "0%") : "0%",
-                right: isBadminton
-                  ? booking.court === 1
-                    ? "50%"
-                    : "0%"
-                  : "0%",
-              }}
-            >
-              <div className="flex justify-between items-start">
-                <p
-                  className={`text-[9px] font-black uppercase tracking-tighter truncate flex-1 ${isPending || isConfirmed ? "text-amber-900 dark:text-amber-50" : "text-zinc-500"}`}
-                >
-                  {booking.sport}
-                </p>
-              </div>
-              <p
-                className={`text-[10px] font-black mt-0.5 ${isPending || isConfirmed ? "text-black dark:text-white" : "text-zinc-500"}`}
-              >
-                {booking.amount ? `₹ ${booking.amount}` : "₹ -"}
-              </p>
-              <div className="mt-1 flex items-center justify-between">
-                <div className="flex items-center gap-1">
-                  <div
-                    className={`w-1 h-1 rounded-full animate-pulse ${isPending ? "bg-orange-900" : "bg-lime-900 dark:bg-lime-50"}`}
-                  />
-                  <p
-                    className={`text-[8px] font-bold uppercase ${isPending ? "text-orange-900 dark:text-orange-50" : "text-lime-900 dark:text-lime-50"}`}
-                  >
-                    {isPending ? "PENDING REVIEW" : "Reserved"}
-                  </p>
-                </div>
-                {booking.userPhotoURL ? (
-                  <LazyImage
-                    src={booking.userPhotoURL}
-                    alt="User"
-                    className="w-15 h-15 rounded-2xl -mt-8 overflow-hidden border border-black/10 dark:border-white/10 shrink-0"
-                  />
-                ) : (
-                  <div className="w-15 h-15 rounded-2xl -mt-8 bg-black/5 dark:bg-white/5 flex items-center justify-center border border-black/10 dark:border-white/10 shrink-0">
-                    <span className="text-[10px] font-black text-black/40 dark:text-white/40">
-                      {(booking.userName || booking.userPhone || "?")
-                        .charAt(0)
-                        .toUpperCase()}
-                    </span>
-                  </div>
-                )}
-              </div>
-            </div>
-          );
-        })}
+        {currentBookings.map((booking) => (
+          <BookingItem
+            key={booking.id}
+            booking={booking}
+            isBadminton={isBadminton}
+            onBookingClick={onBookingClick}
+          />
+        ))}
       </div>
     </div>
   );
