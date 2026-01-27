@@ -15,17 +15,26 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Satav Turf",
-  description: "Satav Turf",
+  description: "Book your favorite sports turf easily",
   icons: {
     icon: "/ball.png",
+    apple: "/icon-192x192.png",
   },
-  manifest: "/manifest.webmanifest",
-  themeColor: "#000000",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
     title: "Satav Turf",
   },
+  formatDetection: {
+    telephone: false,
+  },
+};
+
+export const viewport = {
+  themeColor: "#000000",
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
 };
 
 export default function RootLayout({
