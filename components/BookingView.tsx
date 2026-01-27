@@ -11,6 +11,7 @@ type BookingViewProps = {
   onOpenModal: () => void;
   getGroundKey: (sport: string) => string;
   onBookingClick?: (booking: Booking) => void;
+  onSlotClick?: (hour: number, court?: 1 | 2) => void;
 };
 
 export default function BookingView({
@@ -20,9 +21,10 @@ export default function BookingView({
   onOpenModal,
   getGroundKey,
   onBookingClick,
+  onSlotClick,
 }: BookingViewProps) {
   const today = new Date().toLocaleDateString("en-US", {
-    weekday: "long",
+    weekday: "short",
     day: "numeric",
     month: "long",
   });
@@ -68,6 +70,7 @@ export default function BookingView({
         isBadminton={isBadminton}
         currentBookings={currentBookings}
         onBookingClick={onBookingClick}
+        onSlotClick={onSlotClick}
       />
     </main>
   );

@@ -314,6 +314,21 @@ export default function Home() {
     }
   };
 
+  const handleSlotClick = (hour: number, court?: 1 | 2) => {
+    if (!user) {
+      setView("profile");
+      return;
+    }
+
+    const startStr = `${hour.toString().padStart(2, "0")}:00`;
+    const endStr = `${((hour + 1) % 24).toString().padStart(2, "0")}:00`;
+
+    setNewBookingStart(startStr);
+    setNewBookingEnd(endStr);
+    if (court) setSelectedCourt(court);
+    setIsModalOpen(true);
+  };
+
   return (
     <div className="min-h-screen bg-[#f8fafc] dark:bg-zinc-950 font-sans overflow-hidden">
       {/* ... (background and views) */}
@@ -359,6 +374,7 @@ export default function Home() {
               setReviewingBooking(booking);
             }
           }}
+          onSlotClick={handleSlotClick}
         />
       )}
       {view === "history" && (
@@ -405,7 +421,9 @@ export default function Home() {
           setNewBookingEnd={setNewBookingEnd}
           onClose={() => setIsModalOpen(false)}
           onConfirm={handleInitiateBooking}
-          existingBookings={groundBookings[getGroundKey(selectedSport)] || []}
+          existingBookings={(
+            groundBookings[getGroundKey(selectedSport)] || []
+          ).filter((b) => b.date === new Date().toLocaleDateString("en-CA"))}
           reservationFee={advancePayment}
           calculateAmount={(s, e, sp) => {
             const hRate =

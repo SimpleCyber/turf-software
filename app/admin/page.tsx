@@ -469,7 +469,11 @@ export default function AdminDashboard() {
             <div className="px-5 pt-12 pb-4 flex justify-between items-center bg-white dark:bg-zinc-950">
               <div>
                 <h2 className="text-3xl font-black text-zinc-900 dark:text-white leading-tight">
-                  Admin Calendar
+                  {new Date().toLocaleDateString("en-US", {
+                    weekday: "short",
+                    day: "numeric",
+                    month: "long",
+                  })}
                 </h2>
                 <p className="text-[10px] uppercase font-bold text-zinc-400 tracking-widest">
                   Real-time Bookings
@@ -494,9 +498,11 @@ export default function AdminDashboard() {
               <BookingGrid
                 hours={Array.from({ length: 24 }, (_, i) => i)}
                 isBadminton={getGroundKey(selectedSport) === "Badminton"}
-                currentBookings={
+                currentBookings={(
                   groundBookings[getGroundKey(selectedSport)] || []
-                }
+                ).filter(
+                  (b) => b.date === new Date().toLocaleDateString("en-CA"),
+                )}
                 onBookingClick={(booking) => {
                   if (
                     booking.status === "PAYMENT_SUBMITTED" ||
