@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronRight, Plus } from "lucide-react";
-import BookingGrid from "./BookingGrid";
+import BookingGrid from "../BookingGrid";
 import { Booking } from "@/app/types";
 
 type BookingViewProps = {

@@ -7,7 +7,7 @@ export const CATEGORIES: Category[] = [
 ];
 
 export const TURFS: Turf[] = [
-   {
+  {
     id: 1,
     name: "Badminton Court",
     sport: "Badminton",

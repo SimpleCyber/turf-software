@@ -1,38 +1,27 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { Booking, SportType } from "./types";
+import { SportType } from "./types";
 import { CATEGORIES, TURFS } from "./constants";
-import BottomNav from "@/components/BottomNav";
-import HomeView from "@/components/HomeView";
-import BookingView from "@/components/BookingView";
-import HistoryView from "@/components/HistoryView";
+import BottomNav from "@/components/user/BottomNav";
+import HomeView from "@/components/user/HomeView";
+import BookingView from "@/components/user/BookingView";
+import HistoryView from "@/components/user/HistoryView";
 import ProfileView from "@/components/ProfileView";
-import BookingModal from "@/components/BookingModal";
-import PhoneModal from "@/components/PhoneModal";
+import BookingModal from "@/components/user/BookingModal";
+import PhoneModal from "@/components/user/PhoneModal";
 import { useAuth } from "@/contexts/AuthContext";
 import { createBooking } from "@/services/bookingService";
 import LoginModal from "@/components/LoginModal";
 import { useRouter } from "next/navigation";
-import {
-  collection,
-  query,
-  onSnapshot,
-  orderBy,
-  Timestamp,
-  getDocs,
-  where,
-  documentId,
-} from "firebase/firestore";
-import PaymentModal from "@/components/PaymentModal";
-import ReviewModal from "@/components/ReviewModal";
-
-import { db } from "@/lib/firebase";
 import { getGlobalSettings } from "@/services/settingsService";
 import {
   generateWhatsAppLink,
   getAdminRequestMessage,
 } from "@/lib/whatsappUtils";
+import { useBookings } from "@/hooks/useBookings";
+import PaymentModal from "@/components/user/PaymentModal";
+import ReviewModal from "@/components/ReviewModal";
 
 export default function Home() {
   const { user, userData, isAdmin } = useAuth();
@@ -68,11 +57,8 @@ export default function Home() {
     setNewBookingStart(start);
     setNewBookingEnd(end);
   }, []);
-  const [groundBookings, setGroundBookings] = useState<Record<string, any[]>>(
-    {},
-  );
-  const [userCache, setUserCache] = useState<Record<string, string>>({}); // userId -> photoURL
-  const userCacheRef = useRef<Record<string, string>>({}); // Ref to access latest cache in listener
+
+  const { groundBookings } = useBookings(user);
 
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [pendingBookingData, setPendingBookingData] = useState<{
@@ -99,128 +85,6 @@ export default function Home() {
       setPriceBadminton(settings.priceBadminton || 300);
     });
   }, []);
-
-  useEffect(() => {
-    const q = query(collection(db, "bookings"));
-    const unsubscribe = onSnapshot(q, async (snapshot) => {
-      const bookingsByGround: Record<string, any[]> = {};
-      const missingUserIds = new Set<string>();
-      const currentCache = { ...userCacheRef.current };
-
-      const tempBookings: any[] = [];
-
-      snapshot.forEach((doc) => {
-        const data = doc.data() as any;
-
-        // Convert Firestore Timestamps to number (hours) for frontend
-        let startHour = 0;
-        let endHour = 0;
-
-        if (data.startTime?.toDate) {
-          const start = data.startTime.toDate();
-          startHour = start.getHours() + start.getMinutes() / 60;
-        } else if (typeof data.startTime === "number") {
-          startHour = data.startTime;
-        }
-
-        if (data.endTime?.toDate) {
-          const end = data.endTime.toDate();
-          endHour = end.getHours() + end.getMinutes() / 60;
-        } else if (typeof data.endTime === "number") {
-          endHour = data.endTime;
-        }
-
-        // Convert courtId to court number for UI
-        let courtNumber: 1 | 2 | undefined = undefined;
-        if (data.courtId === "badminton_1" || data.courtId === "Court 1")
-          courtNumber = 1;
-        else if (data.courtId === "badminton_2" || data.courtId === "Court 2")
-          courtNumber = 2;
-        else if (data.court === 1 || data.court === 2) courtNumber = data.court; // Support legacy or direct number
-
-        const booking = {
-          id: doc.id,
-          ...data,
-          startTime: startHour,
-          endTime: endHour,
-          amount: data.totalAmount || data.amount,
-          court: courtNumber,
-        };
-
-        if (
-          !booking.userPhotoURL &&
-          booking.userId &&
-          !currentCache[booking.userId]
-        ) {
-          missingUserIds.add(booking.userId);
-        }
-
-        tempBookings.push(booking);
-      });
-
-      // Fetch missing users if any
-      if (missingUserIds.size > 0) {
-        const ids = Array.from(missingUserIds);
-        // Chunk requests if needed (limit is 10 for 'in' query, but let's do chunks of 10)
-        const chunks = [];
-        for (let i = 0; i < ids.length; i += 10) {
-          chunks.push(ids.slice(i, i + 10));
-        }
-
-        for (const chunk of chunks) {
-          const usersQ = query(
-            collection(db, "users"),
-            where(documentId(), "in", chunk),
-          );
-          const usersSnap = await getDocs(usersQ);
-          usersSnap.forEach((uDoc) => {
-            const uData = uDoc.data();
-            if (uData.photoURL) {
-              currentCache[uDoc.id] = uData.photoURL;
-            }
-          });
-        }
-        userCacheRef.current = currentCache;
-        setUserCache(currentCache);
-      }
-
-      // Distribute bookings with updated cache
-      tempBookings.forEach((booking) => {
-        if (
-          !booking.userPhotoURL &&
-          booking.userId &&
-          currentCache[booking.userId]
-        ) {
-          booking.userPhotoURL = currentCache[booking.userId];
-        }
-
-        const sportUpper = booking.sport?.toUpperCase() || "";
-        let groundKey = "";
-
-        if (sportUpper === "FOOTBALL" || sportUpper === "CRICKET") {
-          groundKey = "Football";
-        } else if (sportUpper === "BADMINTON") {
-          groundKey = "Badminton";
-        } else {
-          // Fallback based on name if sport is missing or different
-          const sportName = String(booking.sport || "").toLowerCase();
-          if (sportName.includes("foot") || sportName.includes("cric"))
-            groundKey = "Football";
-          else if (sportName.includes("badm")) groundKey = "Badminton";
-          else groundKey = "Football"; // Default to Football
-        }
-
-        if (groundKey) {
-          if (!bookingsByGround[groundKey]) bookingsByGround[groundKey] = [];
-          bookingsByGround[groundKey].push(booking);
-        }
-      });
-
-      setGroundBookings(bookingsByGround);
-    });
-
-    return () => unsubscribe();
-  }, [user]);
 
   const getGroundKey = (s: string) =>
     s === "Cricket" || s === "Football" ? "Football" : "Badminton";
