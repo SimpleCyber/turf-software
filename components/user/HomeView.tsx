@@ -19,8 +19,8 @@ export default function HomeView({
   return (
     <main className="max-w-md mx-auto px-5 pt-8 h-screen overflow-y-auto no-scrollbar pb-32">
       <h1 className="sr-only">
-        Satav Turf - Online Sports Turf Booking for Football, Cricket, and
-        Badminton
+        Satav Turf & Mahi Turf - Best Football, Cricket, and Badminton Turf
+        Booking in Wagholi, Pune
       </h1>
 
       <div className="flex gap-3 mb-8">
@@ -87,18 +87,32 @@ export default function HomeView({
       <section className="mb-12">
         <div className="bg-white dark:bg-zinc-900 rounded-3xl p-6 shadow-sm border border-zinc-100 dark:border-zinc-800">
           <h2 className="text-xl font-bold mb-4 text-zinc-900 dark:text-zinc-100">
-            Why Choose Satav Turf?
+            Why Choose Satav Turf & Mahi Turf?
           </h2>
           <p className="text-sm text-zinc-600 dark:text-zinc-400 mb-4 leading-relaxed">
-            Satav Turf offers the best sports facility for local athletes.
+            Looking for the best{" "}
+            <span className="font-semibold">Satav Turf Pune</span> experience?
+            Or searching for <span className="font-semibold">Mahi Turf</span>?
+            Satav Turf (also popular as Mahi Turf) offers the premier sports
+            facility in <span className="font-semibold">Wagholi, Pune</span>.
             Whether you are looking for a{" "}
-            <span className="font-semibold">Football turf near you</span>, a{" "}
-            <span className="font-semibold">Cricket ground</span> for your
-            weekend match, or a{" "}
-            <span className="font-semibold">Badminton court</span> to sharpen
-            your skills, we have you covered.
+            <span className="font-semibold">
+              football turf near you in Wagholi
+            </span>
+            , a <span className="font-semibold">cricket ground in Pune</span>{" "}
+            for your weekend match, or a premium{" "}
+            <span className="font-semibold">badminton court</span>, we have you
+            covered.
           </p>
 
+          <h3 className="text-lg font-semibold mb-2 text-zinc-800 dark:text-zinc-200">
+            The Best Turf in Wagholi
+          </h3>
+          <p className="text-sm text-zinc-600 dark:text-zinc-400 mb-4">
+            Our facility, known to many as{" "}
+            <span className="font-semibold">Satav Turf Wagholi</span>, provides
+            international standard amenities for all sports enthusiasts.
+          </p>
           <h3 className="text-lg font-semibold mb-2 text-zinc-800 dark:text-zinc-200">
             Our Facilities
           </h3>

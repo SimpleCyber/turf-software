@@ -82,14 +82,16 @@ export default function RootLayout({
             __html: JSON.stringify({
               "@context": "https://schema.org",
               "@type": "SportsActivityLocation",
-              name: "Satav Turf",
+              name: "Satav Turf & Mahi Turf",
               url: "https://turf-beta.vercel.app",
               logo: "https://turf-beta.vercel.app/ball.png",
               description:
-                "Premium sports turf booking for Football, Cricket, and Badminton.",
+                "Premium sports turf booking for Football, Cricket, and Badminton at Satav Turf (Mahi Turf) in Wagholi, Pune.",
               address: {
                 "@type": "PostalAddress",
-                addressLocality: "Your City",
+                streetAddress: "Wagholi",
+                addressLocality: "Pune",
+                addressRegion: "Maharashtra",
                 addressCountry: "IN",
               },
               potentialAction: {
