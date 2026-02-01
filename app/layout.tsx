@@ -16,10 +16,9 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://turf-beta.vercel.app"),
-  title:
-    "Satav Turf | Mahi Turf | Best Football & Cricket Turf in Wagholi, Pune",
+  title: "Satav Turf | Mahi Turf - Best Sports Turf in Wagholi, Pune",
   description:
-    "Book Satav Turf (also known as Mahi Turf) in Wagholi, Pune. Premium slots for Football, Cricket, and Badminton online. Best sports facilities in Pune.",
+    "Book Satav Turf (Mahi Turf) in Wagholi, Pune. Online booking for Football, Cricket, and Badminton. Best sports facilities in Pune.",
   alternates: {
     canonical: "/",
   },
