@@ -10,6 +10,7 @@ import {
   Check,
   X,
   Pencil,
+  MessageSquare,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useState, useRef } from "react";
@@ -218,9 +219,33 @@ export default function ProfileView() {
             </div>
           </div>
         </div>
+        {isAdmin && (
+          <button
+            id="helpdeck-support-btn"
+            type="button"
+            className="mt-6 w-full py-5 px-6 rounded-[24px] bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 shadow-sm flex items-center justify-between active:scale-95 transition-all"
+          >
+            <div className="flex items-center gap-4">
+              <div className="w-10 h-10 bg-[#d9f99d] rounded-2xl flex items-center justify-center">
+                <MessageSquare className="w-5 h-5 text-black" />
+              </div>
+              <div className="text-left">
+                <p className="text-xs font-black uppercase tracking-wider text-zinc-900 dark:text-white">
+                  Help & Support Chat
+                </p>
+                <p className="text-[10px] font-bold text-zinc-400">
+                  Chat with HelpDeck support
+                </p>
+              </div>
+            </div>
+            <span className="text-[10px] font-black uppercase tracking-widest text-lime-600 dark:text-lime-400">
+              Open
+            </span>
+          </button>
+        )}
         <button
           onClick={logout}
-          className="mt-12 w-full py-6 rounded-[32px] text-xs font-black uppercase tracking-widest text-red-500 bg-red-50 dark:bg-red-900/10 border border-red-100 dark:border-red-900/20 active:scale-95 transition-all"
+          className="mt-4 w-full py-6 rounded-[32px] text-xs font-black uppercase tracking-widest text-red-500 bg-red-50 dark:bg-red-900/10 border border-red-100 dark:border-red-900/20 active:scale-95 transition-all"
         >
           Logout
         </button>
