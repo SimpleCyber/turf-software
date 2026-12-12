@@ -215,22 +215,17 @@ export default function AdminSettings({
               />
               <HourSelect
                 label="Closing Time"
-                value={closeHour}
-                options={Array.from(
-                  { length: Math.min(openHour + 24, 30) - openHour },
-                  (_, i) => {
-                    const h = openHour + i + 1;
-                    return {
-                      value: h,
-                      label:
-                        h === 24
-                          ? "00:00 (Midnight)"
-                          : h > 24
-                            ? `${(h - 24).toString().padStart(2, "0")}:00 (Next Day)`
-                            : `${h.toString().padStart(2, "0")}:00`,
-                    };
-                  },
-                )}
+                value={Math.min(24, closeHour)}
+                options={Array.from({ length: 24 - openHour }, (_, i) => {
+                  const h = openHour + i + 1;
+                  return {
+                    value: h,
+                    label:
+                      h === 24
+                        ? "00:00 (Midnight)"
+                        : `${h.toString().padStart(2, "0")}:00`,
+                  };
+                })}
                 onChange={(val) => setCloseHour(val)}
               />
             </div>

@@ -104,7 +104,7 @@ export default function AdminDashboard() {
       setPriceFootball(settings.priceFootball || 400);
       setPriceBadminton(settings.priceBadminton || 300);
       setOpenHour(settings.openHour ?? 0);
-      setCloseHour(settings.closeHour ?? 24);
+      setCloseHour(Math.min(24, settings.closeHour ?? 24));
       setSettingsLoading(false);
     });
   }, []);

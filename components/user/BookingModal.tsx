@@ -160,7 +160,7 @@ export default function BookingModal({
 
         {!isPastTime && !isNextDay && !isSameTime && isOutsideHours && (
           <div className="mb-3 p-3 bg-red-50 dark:bg-red-900/20 rounded-xl text-red-600 text-[11px] font-black border border-red-100 dark:border-red-900/30">
-            ⚠️ Bookings are only allowed between {openHour.toString().padStart(2, "0")}:00 and {closeHour === 24 ? "00:00" : closeHour > 24 ? `${(closeHour - 24).toString().padStart(2, "0")}:00 (Next Day)` : `${closeHour.toString().padStart(2, "0")}:00`}.
+            ⚠️ Bookings are only allowed between {openHour.toString().padStart(2, "0")}:00 and {closeHour >= 24 ? "00:00" : `${closeHour.toString().padStart(2, "0")}:00`}.
           </div>
         )}
 

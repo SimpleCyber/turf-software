@@ -20,23 +20,24 @@ export default function TimeSelect({
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  const times: string[] = [];
-  for (let q = minHour * 4; q <= maxHour * 4; q++) {
-    if (!allowMidnight && q === maxHour * 4) continue;
-    const h = Math.floor(q / 4)
+  const cappedMaxHour = Math.min(24, maxHour);
+  const allTimes = Array.from({ length: 24 * 4 }, (_, i) => {
+    const h = Math.floor(i / 4)
       .toString()
       .padStart(2, "0");
-    const m = ((q % 4) * 15).toString().padStart(2, "0");
-    times.push(`${h}:${m}`);
-  }
+    const m = ((i % 4) * 15).toString().padStart(2, "0");
+    return `${h}:${m}`;
+  });
+
+  const times = allTimes.filter((t) => {
+    if (allowMidnight && cappedMaxHour === 24 && t === "00:00") return true;
+    const [h, m] = t.split(":").map(Number);
+    const mins = h * 60 + m;
+    return mins >= minHour * 60 && mins <= cappedMaxHour * 60;
+  });
 
   const formatTimeLabel = (t: string) => {
-    if (!t) return "";
-    const [h, m] = t.split(":").map(Number);
-    if (h === 24 && m === 0) return "00:00 (Midnight)";
-    if (h >= 24) {
-      return `${(h - 24).toString().padStart(2, "0")}:${m.toString().padStart(2, "0")} (Next Day)`;
-    }
+    if (t === "00:00" && allowMidnight) return "00:00 (Midnight)";
     return t;
   };
 

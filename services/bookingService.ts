@@ -219,13 +219,13 @@ export async function createBooking(
     }
 
     const settings = await getGlobalSettings();
-    const maxCloseHour = settings.closeHour ?? 24;
+    const maxCloseHour = Math.min(24, settings.closeHour ?? 24);
     const endOfOperatingDay = new Date(startTime);
     endOfOperatingDay.setHours(maxCloseHour, 0, 0, 0);
     if (endTime > endOfOperatingDay) {
       return {
         success: false,
-        error: "Cannot book outside operating hours.",
+        error: "Cannot book ahead of today's date or outside operating hours.",
       };
     }
 
