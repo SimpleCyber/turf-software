@@ -1,3 +1,4 @@
+import { Star } from "lucide-react";
 import { Booking } from "@/app/types";
 import LazyImage from "./LazyImage";
 
@@ -5,6 +6,7 @@ interface BookingItemProps {
   booking: Booking;
   isBadminton?: boolean;
   isAdminView?: boolean;
+  currentUserId?: string;
   columnIndex?: number;
   totalColumns?: number;
   startHourOffset?: number;
@@ -15,6 +17,7 @@ export default function BookingItem({
   booking,
   isBadminton,
   isAdminView = false,
+  currentUserId,
   columnIndex,
   totalColumns,
   startHourOffset = 0,
@@ -25,6 +28,8 @@ export default function BookingItem({
   const isAdminBooking = booking.isAdminBooking === true;
   const isRemainingUnpaidOnAdmin =
     isAdminView && isConfirmed && !booking.isRemainingPaid;
+  const isOwnBooking =
+    !isAdminView && Boolean(currentUserId && booking.userId === currentUserId);
 
   const cols = totalColumns ?? (isBadminton ? 2 : 1);
   const colIdx =
@@ -68,6 +73,14 @@ export default function BookingItem({
           {booking.sport}
         </p>
       </div>
+      {isOwnBooking && (
+        <span
+          title="Your Booking"
+          className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-white/90 dark:bg-zinc-900/90 shadow-sm flex items-center justify-center z-10"
+        >
+          <Star className="w-3 h-3 text-amber-500 fill-amber-400" />
+        </span>
+      )}
       <p
         className={`text-[10px] font-black mt-0.5 ${
           isRemainingUnpaidOnAdmin

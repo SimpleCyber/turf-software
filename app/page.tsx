@@ -287,6 +287,7 @@ export default function Home() {
           courts={sportCourts}
           allBookings={allBookings}
           loading={courtsLoading || bookingsLoading}
+          currentUserId={user?.uid}
           openHour={openHour}
           closeHour={closeHour}
           onBack={() => setView("home")}

@@ -10,6 +10,7 @@ type BookingGridProps = {
   currentBookings: Booking[];
   loading?: boolean;
   isAdminView?: boolean;
+  currentUserId?: string;
   onBookingClick?: (booking: Booking) => void;
   onSlotClick?: (hour: number, courtId: string) => void;
 };
@@ -20,6 +21,7 @@ export default function BookingGrid({
   currentBookings,
   loading = false,
   isAdminView = false,
+  currentUserId,
   onBookingClick,
   onSlotClick,
 }: BookingGridProps) {
@@ -170,6 +172,7 @@ export default function BookingGrid({
                     key={`${court.id}-${booking.id}`}
                     booking={booking}
                     isAdminView={isAdminView}
+                    currentUserId={currentUserId}
                     columnIndex={colIdx}
                     totalColumns={totalColumns}
                     startHourOffset={startHourOffset}
