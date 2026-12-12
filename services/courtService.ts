@@ -9,6 +9,7 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
+  where,
   writeBatch,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
@@ -124,6 +125,28 @@ export async function updateCourt(
       previousConflicts,
     );
   }
+}
+
+export async function getActiveTodayBookingsCount(
+  courtId: string,
+): Promise<number> {
+  const now = new Date();
+  const todayISO = `${now.getFullYear()}-${(now.getMonth() + 1).toString().padStart(2, "0")}-${now.getDate().toString().padStart(2, "0")}`;
+
+  const q = query(
+    collection(db, "bookings"),
+    where("courtId", "==", courtId),
+    where("date", "==", todayISO),
+    where("status", "in", [
+      "HOLDING",
+      "PAYMENT_SUBMITTED",
+      "CONFIRMED",
+      "IN_PROGRESS",
+    ]),
+  );
+
+  const snap = await getDocs(q);
+  return snap.size;
 }
 
 export async function deleteCourt(

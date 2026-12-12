@@ -3,10 +3,12 @@ import {
   getDoc,
   setDoc,
   updateDoc,
+  deleteDoc,
   collection,
   getDocs,
   query,
   where,
+  Timestamp,
   serverTimestamp,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
@@ -63,14 +65,45 @@ export async function updateSuperSettings(
 
 export async function getAllAdmins(): Promise<User[]> {
   try {
-    const usersRef = collection(db, "users");
-    const q = query(usersRef, where("role", "==", "admin"));
-    const querySnapshot = await getDocs(q);
+    const adminsSnap = await getDocs(collection(db, "admins"));
+    const usersSnap = await getDocs(collection(db, "users"));
 
-    return querySnapshot.docs.map((doc) => ({
-      id: doc.id,
-      ...doc.data(),
-    })) as User[];
+    const usersByEmail = new Map<string, User>();
+    usersSnap.docs.forEach((d) => {
+      const data = d.data() as User;
+      if (data.email) {
+        usersByEmail.set(data.email.trim().toLowerCase(), {
+          ...data,
+          id: d.id,
+        });
+      }
+    });
+
+    const result: User[] = [];
+    adminsSnap.docs.forEach((d) => {
+      const data = d.data() as any;
+      if (data.isActive === false) return;
+      const email = (data.email || d.id || "").trim().toLowerCase();
+      if (!email) return;
+
+      const matchedUser = usersByEmail.get(email);
+      if (matchedUser) {
+        result.push(matchedUser);
+      } else {
+        result.push({
+          id: email,
+          name: "Pending Login",
+          email,
+          phone: "",
+          isBlocked: false,
+          role: "admin",
+          createdAt: data.createdAt || Timestamp.now(),
+          updatedAt: data.updatedAt || Timestamp.now(),
+        });
+      }
+    });
+
+    return result;
   } catch (error) {
     console.error("Error fetching admins:", error);
     return [];
@@ -81,24 +114,36 @@ export async function addAdminByEmail(
   email: string,
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const usersRef = collection(db, "users");
-    const q = query(usersRef, where("email", "==", email));
-    const querySnapshot = await getDocs(q);
-
-    if (querySnapshot.empty) {
-      return {
-        success: false,
-        error: "User not found with this email. They must log in once first.",
-      };
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail) {
+      return { success: false, error: "Please enter a valid email address." };
     }
 
-    const userDoc = querySnapshot.docs[0];
-    const userRef = doc(db, "users", userDoc.id);
+    // 1. Add email to the designated `admins` whitelist
+    await setDoc(
+      doc(db, "admins", cleanEmail),
+      {
+        email: cleanEmail,
+        isActive: true,
+        updatedAt: serverTimestamp(),
+        createdAt: serverTimestamp(),
+      },
+      { merge: true },
+    );
 
-    await updateDoc(userRef, {
-      role: "admin",
-      updatedAt: serverTimestamp(),
-    });
+    // 2. If user already exists in `users`, promote their role too
+    const usersSnap = await getDocs(
+      query(
+        collection(db, "users"),
+        where("email", "in", [cleanEmail, email.trim()]),
+      ),
+    );
+    for (const userDoc of usersSnap.docs) {
+      await updateDoc(doc(db, "users", userDoc.id), {
+        role: "admin",
+        updatedAt: serverTimestamp(),
+      });
+    }
 
     return { success: true };
   } catch (error: any) {
@@ -109,11 +154,23 @@ export async function addAdminByEmail(
 
 export async function removeAdminRole(userId: string): Promise<void> {
   try {
+    if (userId.includes("@")) {
+      await deleteDoc(doc(db, "admins", userId.trim().toLowerCase()));
+      return;
+    }
+
     const userRef = doc(db, "users", userId);
-    await updateDoc(userRef, {
-      role: "user", // Or remove the field entirely if preferred
-      updatedAt: serverTimestamp(),
-    });
+    const userSnap = await getDoc(userRef);
+    if (userSnap.exists()) {
+      const email = (userSnap.data()?.email || "").trim().toLowerCase();
+      if (email) {
+        await deleteDoc(doc(db, "admins", email));
+      }
+      await updateDoc(userRef, {
+        role: "user",
+        updatedAt: serverTimestamp(),
+      });
+    }
   } catch (error) {
     console.error("Error removing admin role:", error);
     throw error;

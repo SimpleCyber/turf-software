@@ -35,7 +35,7 @@ export default function AdminHeader({
   };
 
   return (
-    <div className="flex gap-3 mb-8 items-center px-5 pt-8">
+    <div className="flex lg:hidden gap-3 mb-8 items-center px-5 pt-8">
       <div className="relative flex-1">
         <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none">
           <div className="w-8 h-8 bg-[#d9f99d] rounded-full flex items-center justify-center">

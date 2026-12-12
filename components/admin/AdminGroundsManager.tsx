@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, Trash2, Power, Loader2 } from "lucide-react";
+import { Plus, Trash2, Power, Loader2, AlertTriangle, X } from "lucide-react";
 import NumericInput from "@/components/NumericInput";
 import { Court, SportType } from "@/types/firebase";
 import {
   createCourt,
   createMultipleCourts,
   deleteCourt,
+  getActiveTodayBookingsCount,
   updateCourt,
 } from "@/services/courtService";
 
@@ -34,6 +35,10 @@ export default function AdminGroundsManager({
   const [pricePerHour, setPricePerHour] = useState(300);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<{
+    court: Court;
+    activeCount: number;
+  } | null>(null);
   const [error, setError] = useState("");
 
   const toggleSport = (sport: SportType) => {
@@ -103,7 +108,20 @@ export default function AdminGroundsManager({
   const handleDelete = async (court: Court) => {
     setBusyId(court.id);
     try {
-      await deleteCourt(court.id, court.conflictingCourtIds || []);
+      const activeCount = await getActiveTodayBookingsCount(court.id);
+      setConfirmDelete({ court, activeCount });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!confirmDelete) return;
+    const target = confirmDelete.court;
+    setBusyId(target.id);
+    try {
+      await deleteCourt(target.id, target.conflictingCourtIds || []);
+      setConfirmDelete(null);
     } finally {
       setBusyId(null);
     }
@@ -120,7 +138,7 @@ export default function AdminGroundsManager({
         </p>
       </div>
 
-      <div className="bg-white dark:bg-zinc-900 rounded-[32px] p-6 sm:p-8 shadow-sm border border-zinc-100 dark:border-zinc-800 space-y-6">
+      <div className="bg-white dark:bg-zinc-900 rounded-[32px] p-4 sm:p-8 shadow-sm border border-zinc-100 dark:border-zinc-800 space-y-6 overflow-hidden">
         {/* Existing Courts List */}
         <div>
           <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-3">
@@ -141,22 +159,22 @@ export default function AdminGroundsManager({
               first ground or courts.
             </div>
           ) : (
-            <div className="grid md:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {courts.map((court) => (
                 <div
                   key={court.id}
-                  className={`p-4 rounded-2xl border flex items-center justify-between gap-3 transition-opacity ${
+                  className={`p-3.5 sm:p-4 rounded-2xl border flex items-center justify-between gap-2.5 min-w-0 w-full overflow-hidden transition-opacity ${
                     court.isActive
                       ? "bg-zinc-50 dark:bg-zinc-800/50 border-zinc-100 dark:border-zinc-800"
                       : "bg-zinc-100/50 dark:bg-zinc-900/40 border-zinc-200 dark:border-zinc-800 opacity-60"
                   }`}
                 >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <p className="font-black text-sm text-zinc-900 dark:text-white truncate">
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <p className="font-black text-sm text-zinc-900 dark:text-white truncate max-w-full">
                         {court.name}
                       </p>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-lime-100 dark:bg-lime-900/30 text-lime-700 dark:text-lime-400">
+                      <span className="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full bg-lime-100 dark:bg-lime-900/30 text-lime-700 dark:text-lime-400">
                         ₹{court.pricePerHour}/hr
                       </span>
                     </div>
@@ -302,6 +320,81 @@ export default function AdminGroundsManager({
           </button>
         </form>
       </div>
+
+      {confirmDelete && (
+        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-[120] flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-zinc-900 w-full max-w-sm rounded-3xl p-6 shadow-2xl border border-zinc-200 dark:border-zinc-800 animate-in zoom-in-95 duration-200">
+            <div className="flex justify-between items-start gap-3 mb-4">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 shrink-0 rounded-2xl bg-red-100 dark:bg-red-900/40 flex items-center justify-center">
+                  <AlertTriangle className="w-5 h-5 text-red-600 dark:text-red-400" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-lg font-black text-zinc-900 dark:text-white leading-tight">
+                    Delete Court
+                  </h3>
+                  <p className="text-xs font-bold text-zinc-500 dark:text-zinc-400 truncate">
+                    {confirmDelete.court.name}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(null)}
+                className="shrink-0 bg-zinc-100 dark:bg-zinc-800 p-2 rounded-full hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors"
+              >
+                <X className="w-4 h-4 text-zinc-500 dark:text-zinc-300" />
+              </button>
+            </div>
+
+            {confirmDelete.activeCount > 0 ? (
+              <div className="p-4 bg-red-100/90 dark:bg-red-950/70 border border-red-300 dark:border-red-800 rounded-2xl mb-5 space-y-1.5">
+                <p className="text-[11px] font-black uppercase tracking-wider text-red-700 dark:text-red-300">
+                  {confirmDelete.activeCount} ongoing{" "}
+                  {confirmDelete.activeCount === 1 ? "booking" : "bookings"} today
+                </p>
+                <p className="text-xs font-bold text-red-950 dark:text-red-100 leading-relaxed">
+                  There is still an ongoing booking that is not completed. Are
+                  you sure you want to delete?
+                </p>
+              </div>
+            ) : (
+              <div className="p-4 bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 rounded-2xl mb-5">
+                <p className="text-xs font-bold text-amber-950 dark:text-amber-100 leading-relaxed">
+                  You are going to delete this court. Are you sure you want to
+                  confirm?
+                </p>
+              </div>
+            )}
+
+            <div className="flex gap-2.5">
+              <button
+                type="button"
+                disabled={busyId === confirmDelete.court.id}
+                onClick={() => setConfirmDelete(null)}
+                className="flex-1 py-3.5 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-2xl text-xs font-black uppercase text-zinc-700 dark:text-zinc-200 active:scale-95 transition-all"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busyId === confirmDelete.court.id}
+                onClick={handleConfirmDelete}
+                className="flex-[1.3] py-3.5 bg-red-600 hover:bg-red-700 rounded-2xl text-xs font-black uppercase text-white flex items-center justify-center gap-1.5 shadow-lg shadow-red-600/25 active:scale-95 transition-all disabled:opacity-50"
+              >
+                {busyId === confirmDelete.court.id ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <>
+                    <Trash2 className="w-4 h-4" />
+                    Confirm Delete
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

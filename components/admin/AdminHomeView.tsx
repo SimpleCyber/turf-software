@@ -2,6 +2,11 @@ import AdminHeader from "@/components/admin/AdminHeader";
 import AdminCollectionStats, {
   CollectionPeriodMode,
 } from "@/components/admin/AdminCollectionStats";
+import AdminDesktopAnalytics, {
+  AnalyticsBooking,
+  RegisteredUserSummary,
+} from "@/components/admin/AdminDesktopAnalytics";
+import AdminMobileAnalytics from "@/components/admin/AdminMobileAnalytics";
 import { AdminView } from "@/components/admin/AdminBottomNav";
 
 interface AdminHomeViewProps {
@@ -11,6 +16,8 @@ interface AdminHomeViewProps {
   setSelectedSport: (sport: string) => void;
   setView: (view: AdminView) => void;
   stats: any;
+  periodBookings: AnalyticsBooking[];
+  registeredUsers: RegisteredUserSummary[];
   periodMode: CollectionPeriodMode;
   setPeriodMode: (mode: CollectionPeriodMode) => void;
   anchorDate: Date;
@@ -25,6 +32,8 @@ export default function AdminHomeView({
   setSelectedSport,
   setView,
   stats,
+  periodBookings,
+  registeredUsers,
   periodMode,
   setPeriodMode,
   anchorDate,
@@ -48,15 +57,37 @@ export default function AdminHomeView({
           <div className="h-72 rounded-[40px] bg-zinc-200 dark:bg-zinc-800 animate-pulse" />
         </div>
       ) : (
-        <AdminCollectionStats
-          stats={stats}
-          availableSports={availableSports}
-          periodMode={periodMode}
-          setPeriodMode={setPeriodMode}
-          anchorDate={anchorDate}
-          setAnchorDate={setAnchorDate}
-          statsLoading={statsLoading}
-        />
+        <>
+          <div className="lg:hidden">
+            <AdminCollectionStats
+              stats={stats}
+              availableSports={availableSports}
+              periodMode={periodMode}
+              setPeriodMode={setPeriodMode}
+              anchorDate={anchorDate}
+              setAnchorDate={setAnchorDate}
+              statsLoading={statsLoading}
+            />
+            <AdminMobileAnalytics
+              bookings={periodBookings}
+              registeredUsers={registeredUsers}
+              periodMode={periodMode}
+              anchorDate={anchorDate}
+              statsLoading={statsLoading}
+            />
+          </div>
+
+          <AdminDesktopAnalytics
+            bookings={periodBookings}
+            registeredUsers={registeredUsers}
+            availableSports={availableSports}
+            periodMode={periodMode}
+            setPeriodMode={setPeriodMode}
+            anchorDate={anchorDate}
+            setAnchorDate={setAnchorDate}
+            statsLoading={statsLoading}
+          />
+        </>
       )}
     </main>
   );

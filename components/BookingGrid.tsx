@@ -96,13 +96,14 @@ export default function BookingGrid({
               {courts.map((court, idx) => (
                 <div
                   key={court.id}
+                  title={court.name}
                   className={`flex-1 text-[10px] font-black uppercase tracking-widest text-zinc-400 truncate px-1 ${
                     idx > 0
                       ? "border-l border-zinc-200 dark:border-zinc-800"
                       : ""
                   }`}
                 >
-                  {court.name}
+                  Court {idx + 1}
                 </div>
               ))}
             </div>

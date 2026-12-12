@@ -15,11 +15,18 @@ import {
   updateGlobalSettings,
 } from "@/services/settingsService";
 import ProfileView from "@/components/ProfileView";
-import AdminBottomNav, { AdminView } from "@/components/admin/AdminBottomNav";
+import AdminBottomNav, {
+  AdminSidebar,
+  AdminView,
+} from "@/components/admin/AdminBottomNav";
 import ReviewModal from "@/components/ReviewModal";
 import AdminCalendarView from "@/components/admin/AdminCalendarView";
 import AdminHomeView from "@/components/admin/AdminHomeView";
 import { CollectionPeriodMode } from "@/components/admin/AdminCollectionStats";
+import {
+  AnalyticsBooking,
+  RegisteredUserSummary,
+} from "@/components/admin/AdminDesktopAnalytics";
 import AdminGroundsManager from "@/components/admin/AdminGroundsManager";
 import AdminSettings from "@/components/admin/AdminSettings";
 import UpiConfirmModal from "@/components/admin/UpiConfirmModal";
@@ -62,8 +69,29 @@ export default function AdminDashboard() {
     badminton: 0,
     total: 0,
   });
+  const [periodBookings, setPeriodBookings] = useState<AnalyticsBooking[]>([]);
+  const [registeredUsers, setRegisteredUsers] = useState<
+    RegisteredUserSummary[]
+  >([]);
   const [statsLoading, setStatsLoading] = useState(true);
   const { user, userData } = useAuth();
+
+  useEffect(() => {
+    const unsubUsers = onSnapshot(collection(db, "users"), (snap) => {
+      const list: RegisteredUserSummary[] = snap.docs.map((d) => {
+        const data = d.data() as any;
+        return {
+          id: d.id,
+          name: data.name || "",
+          email: data.email || "",
+          phone: data.phone || "",
+          role: data.role || "user",
+        };
+      });
+      setRegisteredUsers(list);
+    });
+    return () => unsubUsers();
+  }, []);
 
   useEffect(() => {
     getGlobalSettings().then((settings) => {
@@ -90,6 +118,23 @@ export default function AdminDashboard() {
         .flatMap((c) => c.allowedSports || []),
     ),
   );
+
+  useEffect(() => {
+    const unsubUsers = onSnapshot(collection(db, "users"), (snap) => {
+      const list: RegisteredUserSummary[] = snap.docs.map((d) => {
+        const data = d.data() as any;
+        return {
+          id: d.id,
+          name: data.name || "",
+          email: data.email || "",
+          phone: data.phone || "",
+          role: data.role || "user",
+        };
+      });
+      setRegisteredUsers(list);
+    });
+    return () => unsubUsers();
+  }, []);
 
   useEffect(() => {
     if (
@@ -212,6 +257,23 @@ export default function AdminDashboard() {
   const todayStr = `${now.getFullYear()}-${(now.getMonth() + 1).toString().padStart(2, "0")}-${now.getDate().toString().padStart(2, "0")}`;
 
   useEffect(() => {
+    const unsubUsers = onSnapshot(collection(db, "users"), (snap) => {
+      const list: RegisteredUserSummary[] = snap.docs.map((d) => {
+        const data = d.data() as any;
+        return {
+          id: d.id,
+          name: data.name || "",
+          email: data.email || "",
+          phone: data.phone || "",
+          role: data.role || "user",
+        };
+      });
+      setRegisteredUsers(list);
+    });
+    return () => unsubUsers();
+  }, []);
+
+  useEffect(() => {
     setStatsLoading(true);
     let start: Date;
     let end: Date;
@@ -268,10 +330,27 @@ export default function AdminDashboard() {
     const unsubscribe = onSnapshot(
       q,
       (snapshot) => {
+        const activeDocs: AnalyticsBooking[] = [];
         const nextStats = snapshot.docs.reduce(
           (acc, docSnap) => {
             const b = docSnap.data() as any;
             if (b.status === "CANCELLED" || b.status === "NO_SHOW") return acc;
+            activeDocs.push({
+              id: docSnap.id,
+              userId: b.userId,
+              userName: b.userName,
+              userPhone: b.userPhone,
+              sport: b.sport,
+              status: b.status,
+              totalAmount: b.totalAmount,
+              amount: b.amount,
+              reservationFee: b.reservationFee,
+              remainingAmount: b.remainingAmount,
+              isRemainingPaid: b.isRemainingPaid,
+              startTimeMs: b.startTime?.toDate
+                ? b.startTime.toDate().getTime()
+                : undefined,
+            });
             const sport = b.sport?.toUpperCase();
             const amount = Number(b.totalAmount || b.amount || 0);
             if (sport === "FOOTBALL") acc.football += amount;
@@ -282,6 +361,7 @@ export default function AdminDashboard() {
           },
           { football: 0, cricket: 0, badminton: 0, total: 0 },
         );
+        setPeriodBookings(activeDocs);
         setPeriodStats(nextStats);
         setStatsLoading(false);
       },
@@ -308,8 +388,9 @@ export default function AdminDashboard() {
   );
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] dark:bg-zinc-950 font-sans pb-32">
-      <div className="max-w-7xl mx-auto h-full flex flex-col">
+    <div className="min-h-screen bg-[#f8fafc] dark:bg-zinc-950 font-sans pb-32 lg:pb-0 lg:flex">
+      <AdminSidebar view={view} setView={setView} />
+      <div className="flex-1 min-w-0 max-w-7xl mx-auto h-full flex flex-col">
         {view === "home" && (
           <AdminHomeView
             pendingCounts={pendingCounts}
@@ -318,6 +399,8 @@ export default function AdminDashboard() {
             setSelectedSport={setSelectedSport}
             setView={setView}
             stats={periodStats}
+            periodBookings={periodBookings}
+            registeredUsers={registeredUsers}
             periodMode={periodMode}
             setPeriodMode={setPeriodMode}
             anchorDate={anchorDate}
