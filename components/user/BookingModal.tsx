@@ -49,13 +49,21 @@ export default function BookingModal({
 
   const startVal = timeToNumber(newBookingStart);
   const endVal = timeToNumber(newBookingEnd);
+  const effectiveEndVal =
+    newBookingEnd === "00:00" && startVal > 0 ? 24 : endVal;
+
+  const now = new Date();
+  const nowVal = now.getHours() + now.getMinutes() / 60;
+  const isPastTime = startVal < nowVal;
+  const isNextDay = effectiveEndVal < startVal;
+  const isSameTime = effectiveEndVal === startVal;
 
   const hasOverlap = existingBookings.some((b) => {
     // If badminton, only check for same court
     if (isBadminton && b.court !== selectedCourt) return false;
     // For ground, any ground booking overlaps
 
-    return startVal < b.endTime && endVal > b.startTime;
+    return startVal < b.endTime && effectiveEndVal > b.startTime;
   });
 
   const handleConfirm = async () => {
@@ -100,6 +108,24 @@ export default function BookingModal({
         {hasOverlap && (
           <div className="mb-6 p-4 bg-orange-50 dark:bg-orange-900/20 rounded-2xl text-orange-600 text-xs font-black border border-orange-100 dark:border-orange-900/30 animate-pulse">
             ⚠️ This slot is already booked. Please choose another time.
+          </div>
+        )}
+
+        {isPastTime && (
+          <div className="mb-6 p-4 bg-red-50 dark:bg-red-900/20 rounded-2xl text-red-600 text-xs font-black border border-red-100 dark:border-red-900/30">
+            ⚠️ Cannot book a time in the past. Please choose an upcoming time.
+          </div>
+        )}
+
+        {!isPastTime && isNextDay && (
+          <div className="mb-6 p-4 bg-red-50 dark:bg-red-900/20 rounded-2xl text-red-600 text-xs font-black border border-red-100 dark:border-red-900/30">
+            ⚠️ Cannot book ahead of today&apos;s date.
+          </div>
+        )}
+
+        {!isPastTime && !isNextDay && isSameTime && (
+          <div className="mb-6 p-4 bg-red-50 dark:bg-red-900/20 rounded-2xl text-red-600 text-xs font-black border border-red-100 dark:border-red-900/30">
+            ⚠️ End time must be after start time.
           </div>
         )}
 
@@ -150,6 +176,7 @@ export default function BookingModal({
               label="End Time"
               value={newBookingEnd}
               onChange={setNewBookingEnd}
+              allowMidnight
             />
           </div>
 
@@ -170,7 +197,7 @@ export default function BookingModal({
 
           <button
             onClick={handleConfirm}
-            disabled={loading || hasOverlap}
+            disabled={loading || hasOverlap || isPastTime || isNextDay || isSameTime}
             className="w-full bg-[#d9f99d] hover:bg-lime-300 disabled:opacity-50 disabled:grayscale text-black font-black py-5 rounded-[24px] shadow-xl shadow-lime-400/20 active:scale-95 transition-all text-lg flex items-center justify-center gap-3"
           >
             {loading ? (

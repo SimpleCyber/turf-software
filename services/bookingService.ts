@@ -155,6 +155,28 @@ export async function createBooking(
   isAdmin?: boolean,
 ): Promise<{ success: boolean; bookingId?: string; error?: string }> {
   try {
+    const now = new Date();
+    if (startTime.getTime() < now.getTime() - 60 * 1000) {
+      return {
+        success: false,
+        error: "Cannot book a time slot in the past.",
+      };
+    }
+    if (endTime <= startTime) {
+      return {
+        success: false,
+        error: "End time must be after start time.",
+      };
+    }
+    const endOfDay = new Date(startTime);
+    endOfDay.setHours(24, 0, 0, 0);
+    if (endTime > endOfDay) {
+      return {
+        success: false,
+        error: "Cannot book ahead of today's date.",
+      };
+    }
+
     console.log(
       `[createBooking] Initiating booking for ${userName} (${sport}) at ${startTime.toLocaleString()}${isAdmin ? " [ADMIN]" : ""}`,
     );

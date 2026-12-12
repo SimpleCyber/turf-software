@@ -53,6 +53,12 @@ export function useBookings(user: any) {
         if (data.endTime?.toDate) {
           const end = data.endTime.toDate();
           endHour = end.getHours() + end.getMinutes() / 60;
+          if (endHour === 0 && data.startTime?.toDate) {
+            const start = data.startTime.toDate();
+            if (end.getTime() > start.getTime()) {
+              endHour = 24;
+            }
+          }
         } else if (typeof data.endTime === "number") {
           endHour = data.endTime;
         }

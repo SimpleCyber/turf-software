@@ -4,12 +4,14 @@ interface TimeSelectProps {
   label: string;
   value: string;
   onChange: (v: string) => void;
+  allowMidnight?: boolean;
 }
 
 export default function TimeSelect({
   label,
   value,
   onChange,
+  allowMidnight = false,
 }: TimeSelectProps) {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -32,8 +34,26 @@ export default function TimeSelect({
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    const now = new Date();
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+
+  const isTimePast = (timeStr: string) => {
+    if (allowMidnight && timeStr === "00:00") return false;
+    const [h, m] = timeStr.split(":").map(Number);
+    return h * 60 + m < nowMinutes;
+  };
+
+  return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
+
+  const now = new Date();
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+
+  const isTimePast = (timeStr: string) => {
+    if (allowMidnight && timeStr === "00:00") return false;
+    const [h, m] = timeStr.split(":").map(Number);
+    return h * 60 + m < nowMinutes;
+  };
 
   return (
     <div className="relative" ref={dropdownRef}>
@@ -67,25 +87,33 @@ export default function TimeSelect({
       {isOpen && (
         <div className="absolute top-full left-0 w-full mt-2 bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-2xl shadow-2xl z-[110] max-h-[220px] overflow-y-auto no-scrollbar animate-in fade-in zoom-in duration-200 origin-top p-1">
           <div className="grid grid-cols-1 gap-1">
-            {times.map((t) => (
-              <button
-                key={t}
-                onClick={() => {
-                  onChange(t);
-                  setIsOpen(false);
-                }}
-                className={`w-full py-3 px-4 rounded-xl text-sm font-bold transition-all text-left flex items-center justify-between ${
-                  value === t
-                    ? "bg-lime-50 dark:bg-lime-900/20 text-lime-600"
-                    : "text-zinc-500 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800"
-                }`}
-              >
-                {t}
-                {value === t && (
-                  <div className="w-2 h-2 rounded-full bg-lime-500 shadow-sm shadow-lime-500/50" />
-                )}
-              </button>
-            ))}
+            {times.map((t) => {
+              const past = isTimePast(t);
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  disabled={past}
+                  onClick={() => {
+                    if (past) return;
+                    onChange(t);
+                    setIsOpen(false);
+                  }}
+                  className={`w-full py-3 px-4 rounded-xl text-sm font-bold transition-all text-left flex items-center justify-between ${
+                    past
+                      ? "text-zinc-300 dark:text-zinc-700 cursor-not-allowed opacity-50"
+                      : value === t
+                        ? "bg-lime-50 dark:bg-lime-900/20 text-lime-600"
+                        : "text-zinc-500 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                  }`}
+                >
+                  {t}
+                  {value === t && !past && (
+                    <div className="w-2 h-2 rounded-full bg-lime-500 shadow-sm shadow-lime-500/50" />
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
       )}

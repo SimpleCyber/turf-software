@@ -105,8 +105,18 @@ export default function Home() {
     const startDate = new Date(today);
     startDate.setHours(parseInt(startParts[0]), parseInt(startParts[1]), 0, 0);
 
+    const endHourVal = parseInt(endParts[0]);
+    const endMinVal = parseInt(endParts[1]);
     const endDate = new Date(today);
-    endDate.setHours(parseInt(endParts[0]), parseInt(endParts[1]), 0, 0);
+    if (
+      endHourVal === 0 &&
+      endMinVal === 0 &&
+      (startDate.getHours() > 0 || startDate.getMinutes() > 0)
+    ) {
+      endDate.setHours(24, 0, 0, 0);
+    } else {
+      endDate.setHours(endHourVal, endMinVal, 0, 0);
+    }
 
     console.log(
       `[handleInitiateBooking] Initiating for ${selectedSport}: ${startDate.toLocaleString()} to ${endDate.toLocaleString()}`,
@@ -212,8 +222,16 @@ export default function Home() {
       return;
     }
 
-    const startStr = `${hour.toString().padStart(2, "0")}:00`;
-    const endStr = `${((hour + 1) % 24).toString().padStart(2, "0")}:00`;
+    const now = new Date();
+    let startMinute = 0;
+    if (hour === now.getHours() && now.getMinutes() > 0) {
+      startMinute = Math.min(45, Math.ceil(now.getMinutes() / 15) * 15);
+    }
+
+    const startStr = `${hour.toString().padStart(2, "0")}:${startMinute.toString().padStart(2, "0")}`;
+    const endHour = (hour + 1) % 24;
+    const endMinute = hour === 23 ? 0 : startMinute;
+    const endStr = `${endHour.toString().padStart(2, "0")}:${endMinute.toString().padStart(2, "0")}`;
 
     setNewBookingStart(startStr);
     setNewBookingEnd(endStr);
@@ -328,13 +346,12 @@ export default function Home() {
                 : sp === "Cricket"
                   ? priceCricket
                   : priceFootball;
-            return Math.max(
-              0,
-              (parseInt(e.split(":")[0]) +
-                parseInt(e.split(":")[1]) / 60 -
-                (parseInt(s.split(":")[0]) + parseInt(s.split(":")[1]) / 60)) *
-                hRate,
-            );
+            const startH =
+              parseInt(s.split(":")[0]) + parseInt(s.split(":")[1]) / 60;
+            const rawEndH =
+              parseInt(e.split(":")[0]) + parseInt(e.split(":")[1]) / 60;
+            const endH = e === "00:00" && startH > 0 ? 24 : rawEndH;
+            return Math.max(0, (endH - startH) * hRate);
           }}
         />
       )}
