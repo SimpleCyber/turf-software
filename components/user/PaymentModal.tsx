@@ -28,7 +28,7 @@ export default function PaymentModal({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const cleanUpiId = upiId.trim();
-  const transactionNote = `Turf ${amount} ${sport} ${userPhone}`;
+  const transactionNote = `Turf ${amount} advance ${sport} ${userPhone}`;
   // Omit `am` so personal UPI IDs aren't blocked by Google Pay / bank P2P intent limits
   const upiLink = `upi://pay?pa=${encodeURIComponent(cleanUpiId)}&pn=${encodeURIComponent("Turf Booking")}&tn=${encodeURIComponent(transactionNote)}&cu=INR`;
   const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(upiLink)}`;
