@@ -112,3 +112,31 @@ export async function rejectBooking(
     return { success: false, error: error.message };
   }
 }
+
+export async function markRemainingPaymentCollected(
+  bookingId: string,
+  adminId: string,
+) {
+  try {
+    const bookingRef = doc(db, "bookings", bookingId);
+    await updateDoc(bookingRef, {
+      isRemainingPaid: true,
+      remainingPaidAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    const historyRef = doc(collection(db, "booking_history"));
+    await setDoc(historyRef, {
+      bookingId,
+      action: "REMAINING_PAID",
+      changedBy: "ADMIN",
+      changedByUserId: adminId,
+      timestamp: serverTimestamp(),
+    });
+
+    return { success: true };
+  } catch (error: any) {
+    console.error("Error marking remaining payment collected:", error);
+    return { success: false, error: error.message };
+  }
+}

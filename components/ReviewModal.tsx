@@ -1,28 +1,32 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { X, Check, AlertCircle, Loader2 } from "lucide-react";
+import { X, Check, AlertCircle, Loader2, Phone, MessageCircle } from "lucide-react";
 import { Booking } from "@/app/types";
 import LazyImage from "./LazyImage";
 import {
   getPaymentForBooking,
   approveBooking,
   rejectBooking,
+  markRemainingPaymentCollected,
 } from "@/services/adminService";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   generateWhatsAppLink,
   getUserNotificationMessage,
 } from "@/lib/whatsappUtils";
+import { getGlobalSettings } from "@/services/settingsService";
 
 type ReviewModalProps = {
   booking: Booking;
+  adminPhone?: string;
   onClose: () => void;
   onUpdate: () => void;
 };
 
 export default function ReviewModal({
   booking,
+  adminPhone: adminPhoneProp,
   onClose,
   onUpdate,
 }: ReviewModalProps) {
@@ -33,18 +37,32 @@ export default function ReviewModal({
   const [rejectionReason, setRejectionReason] = useState("");
   const [showRejectionInput, setShowRejectionInput] = useState(false);
   const [error, setError] = useState("");
+  const [adminPhone, setAdminPhone] = useState(adminPhoneProp || "");
 
   const isPending = booking.status === "PAYMENT_SUBMITTED";
   const isConfirmed = booking.status === "CONFIRMED";
   const isCancelled = booking.status === "CANCELLED";
   const canReview = isAdmin && isPending;
 
+  const totalAmount = Number(booking.totalAmount || booking.amount || 0);
+  const advancePaid = Number(booking.reservationFee || 0);
+  const remainingAmount =
+    booking.remainingAmount !== undefined
+      ? Number(booking.remainingAmount)
+      : Math.max(0, totalAmount - advancePaid);
+  const canMarkCollected = isAdmin && isConfirmed && !booking.isRemainingPaid;
+
   useEffect(() => {
     getPaymentForBooking(String(booking.id)).then((data) => {
       setPayment(data);
       setLoading(false);
     });
-  }, [booking.id]);
+    if (!isAdmin && !adminPhoneProp) {
+      getGlobalSettings().then((s) => {
+        if (s.adminPhone) setAdminPhone(s.adminPhone);
+      });
+    }
+  }, [booking.id, isAdmin, adminPhoneProp]);
 
   const handleApprove = async () => {
     if (!user || !isAdmin) return;
@@ -85,6 +103,23 @@ export default function ReviewModal({
       onClose();
     } else {
       setError(error || "Failed to reject booking");
+      setProcessing(false);
+    }
+  };
+
+  const handleMarkCollected = async () => {
+    if (!user || !isAdmin) return;
+    setProcessing(true);
+    setError("");
+    const { success, error } = await markRemainingPaymentCollected(
+      String(booking.id),
+      user.uid,
+    );
+    if (success) {
+      onUpdate();
+      onClose();
+    } else {
+      setError(error || "Failed to mark payment as collected");
       setProcessing(false);
     }
   };
@@ -157,13 +192,77 @@ export default function ReviewModal({
             </div>
             <div className="flex justify-between">
               <span className="text-[10px] font-bold text-zinc-400 uppercase">
-                Amount
+                Total Amount
               </span>
               <span className="text-xs font-black text-zinc-900 dark:text-white">
-                ₹{booking.totalAmount}
+                ₹{totalAmount}
               </span>
             </div>
+            <div className="flex justify-between">
+              <span className="text-[10px] font-bold text-zinc-400 uppercase">
+                Advance Paid
+              </span>
+              <span className="text-xs font-black text-lime-600 dark:text-lime-400">
+                ₹{advancePaid}
+              </span>
+            </div>
+            <div className="flex justify-between items-center pt-1.5 border-t border-zinc-200/60 dark:border-zinc-800">
+              <span className="text-[10px] font-bold text-zinc-400 uppercase">
+                Remaining
+              </span>
+              <div className="flex items-center gap-2">
+                <span
+                  className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full ${
+                    booking.isRemainingPaid
+                      ? "bg-lime-100 dark:bg-lime-900/30 text-lime-700 dark:text-lime-400"
+                      : "bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400"
+                  }`}
+                >
+                  {booking.isRemainingPaid ? "Collected" : "Pending"}
+                </span>
+                <span className="text-xs font-black text-zinc-900 dark:text-white">
+                  ₹{remainingAmount}
+                </span>
+              </div>
+            </div>
           </div>
+
+          {/* Contact Details (User phone for Admin, Admin phone for User) */}
+          {(() => {
+            const contactLabel = isAdmin ? "User Contact" : "Admin Contact";
+            const contactPhone = isAdmin ? booking.userPhone : adminPhone;
+            if (!contactPhone) return null;
+            return (
+              <div className="bg-zinc-50 dark:bg-zinc-900/50 px-3.5 py-2.5 rounded-2xl border border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="text-[9px] font-bold text-zinc-400 uppercase block">
+                    {contactLabel}
+                  </span>
+                  <span className="text-xs font-mono font-black text-zinc-900 dark:text-white truncate block">
+                    {contactPhone}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <a
+                    href={`tel:${contactPhone}`}
+                    title="Call"
+                    className="p-2 bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 rounded-xl border border-blue-100 dark:border-blue-900/30 active:scale-95 transition-all"
+                  >
+                    <Phone className="w-4 h-4" />
+                  </a>
+                  <a
+                    href={generateWhatsAppLink(contactPhone, "")}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="WhatsApp"
+                    className="p-2 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 rounded-xl border border-emerald-100 dark:border-emerald-900/30 active:scale-95 transition-all"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                  </a>
+                </div>
+              </div>
+            );
+          })()}
 
           <div className="relative h-56 bg-zinc-100 dark:bg-zinc-800 rounded-2xl overflow-hidden shadow-inner">
             {loading ? (
@@ -234,6 +333,19 @@ export default function ReviewModal({
                 </div>
               </div>
             )
+          ) : canMarkCollected ? (
+            <button
+              onClick={handleMarkCollected}
+              disabled={processing}
+              className="w-full py-3.5 bg-[#d9f99d] hover:bg-lime-300 rounded-2xl text-xs font-black uppercase text-black flex items-center justify-center gap-2 shadow-lg shadow-lime-400/20 active:scale-95 transition-all disabled:opacity-50"
+            >
+              {processing ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Check className="w-4 h-4" />
+              )}
+              Mark Full Payment Received (₹{remainingAmount})
+            </button>
           ) : null}
         </div>
       </div>

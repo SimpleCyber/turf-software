@@ -98,6 +98,7 @@ export default function AdminCalendarView({
           hours={hours}
           courts={courts}
           loading={loading}
+          isAdminView={true}
           currentBookings={allBookings.filter((b: any) => {
             if (b.startTimestamp && b.endTimestamp) {
               const gStart = new Date();

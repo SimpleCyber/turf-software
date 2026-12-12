@@ -333,6 +333,7 @@ export default function Home() {
       {reviewingBooking && (
         <ReviewModal
           booking={reviewingBooking}
+          adminPhone={adminPhone}
           onClose={() => setReviewingBooking(null)}
           onUpdate={() => setReviewingBooking(null)}
         />
