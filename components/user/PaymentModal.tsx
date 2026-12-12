@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef } from "react";
-import { X, Upload, Check, Loader2, QrCode, ChevronRight } from "lucide-react";
+import { X, Upload, Check, Loader2, QrCode, ChevronRight, Copy } from "lucide-react";
 import { processImageForUpload } from "@/lib/imageUtils";
 
 type PaymentModalProps = {
@@ -24,11 +24,24 @@ export default function PaymentModal({
   const [loading, setLoading] = useState(false);
   const [screenshot, setScreenshot] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [copied, setCopied] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const cleanUpiId = upiId.trim();
   const transactionNote = `Turf ${amount} ${sport} ${userPhone}`;
-  const upiLink = `upi://pay?pa=${upiId}&pn=${encodeURIComponent(transactionNote)}&am=${amount}&tn=${encodeURIComponent(transactionNote)}`;
+  // Omit `am` so personal UPI IDs aren't blocked by Google Pay / bank P2P intent limits
+  const upiLink = `upi://pay?pa=${encodeURIComponent(cleanUpiId)}&pn=${encodeURIComponent("Turf Booking")}&tn=${encodeURIComponent(transactionNote)}&cu=INR`;
   const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(upiLink)}`;
+
+  const handleCopyUpi = async () => {
+    try {
+      await navigator.clipboard.writeText(cleanUpiId);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch (err) {
+      console.error("Failed to copy UPI ID:", err);
+    }
+  };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -112,26 +125,40 @@ export default function PaymentModal({
               UPI Details
             </p>
             <div className="w-full mt-3">
-              <div className="flex items-center justify-between bg-zinc-50 dark:bg-zinc-900/50 px-5 py-3.5 rounded-2xl border border-zinc-100 dark:border-zinc-800">
-                <div className="flex flex-col">
+              <div className="flex items-center justify-between gap-2 bg-zinc-50 dark:bg-zinc-900/50 px-4 py-3.5 rounded-2xl border border-zinc-100 dark:border-zinc-800">
+                <div className="flex flex-col min-w-0">
                   <span className="text-[8px] font-black text-zinc-400 uppercase tracking-tighter mb-0.5">
                     UPI ID
                   </span>
-                  <span className="text-xs font-mono font-bold text-zinc-700 dark:text-zinc-300 select-all">
-                    {upiId}
+                  <span className="text-xs font-mono font-bold text-zinc-700 dark:text-zinc-300 select-all truncate">
+                    {cleanUpiId}
                   </span>
                 </div>
-                <a
-                  href={upiLink}
-                  className="flex items-center gap-1.5 px-3 py-2 bg-lime-50 dark:bg-lime-900/20 text-lime-600 dark:text-lime-400 rounded-xl text-[9px] font-black uppercase tracking-widest active:scale-95 transition-all border border-lime-100 dark:border-lime-900/30"
-                >
-                  Pay via App
-                  <ChevronRight className="w-4 h-4" />
-                </a>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleCopyUpi}
+                    title="Copy UPI ID"
+                    className="p-2 bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 rounded-xl border border-zinc-200 dark:border-zinc-700 active:scale-95 transition-all"
+                  >
+                    {copied ? (
+                      <Check className="w-4 h-4 text-lime-600" />
+                    ) : (
+                      <Copy className="w-4 h-4" />
+                    )}
+                  </button>
+                  <a
+                    href={upiLink}
+                    className="flex items-center gap-1.5 px-3 py-2 bg-lime-50 dark:bg-lime-900/20 text-lime-600 dark:text-lime-400 rounded-xl text-[9px] font-black uppercase tracking-widest active:scale-95 transition-all border border-lime-100 dark:border-lime-900/30"
+                  >
+                    Pay via App
+                    <ChevronRight className="w-4 h-4" />
+                  </a>
+                </div>
               </div>
             </div>
-            <p className="text-[10px] text-zinc-400 mt-3 text-center max-w-[200px]">
-              Scan QR or click above to pay using any UPI app
+            <p className="text-[10px] text-zinc-400 mt-3 text-center max-w-[220px]">
+              Scan QR or tap above, then enter ₹{amount} in your UPI app
             </p>
           </div>
 
