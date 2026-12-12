@@ -80,6 +80,7 @@ export default function BookingModal({
 
   const hasOverlap = existingBookings.some((b) => {
     if (!activeCourt) return false;
+    if (b.status === "CANCELLED" || b.status === "NO_SHOW") return false;
     const isSameOrConflicting =
       b.courtId === activeCourt.id ||
       activeCourt.conflictingCourtIds?.includes(b.courtId);

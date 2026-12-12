@@ -163,6 +163,8 @@ export default function BookingGrid({
                 })
                 .filter(
                   (b) =>
+                    b.status !== "CANCELLED" &&
+                    b.status !== "NO_SHOW" &&
                     (b.courtId === court.id ||
                       court.conflictingCourtIds?.includes(b.courtId || "")) &&
                     b.endTime > startHourOffset &&
