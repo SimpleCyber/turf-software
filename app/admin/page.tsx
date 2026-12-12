@@ -70,6 +70,9 @@ export default function AdminDashboard() {
     total: 0,
   });
   const [periodBookings, setPeriodBookings] = useState<AnalyticsBooking[]>([]);
+  const [historyBookings, setHistoryBookings] = useState<AnalyticsBooking[]>(
+    [],
+  );
   const [registeredUsers, setRegisteredUsers] = useState<
     RegisteredUserSummary[]
   >([]);
@@ -331,11 +334,19 @@ export default function AdminDashboard() {
       q,
       (snapshot) => {
         const activeDocs: AnalyticsBooking[] = [];
+        const allDocs: AnalyticsBooking[] = [];
         const nextStats = snapshot.docs.reduce(
           (acc, docSnap) => {
             const b = docSnap.data() as any;
-            if (b.status === "CANCELLED" || b.status === "NO_SHOW") return acc;
-            activeDocs.push({
+            const startD = b.startTime?.toDate ? b.startTime.toDate() : null;
+            const endD = b.endTime?.toDate ? b.endTime.toDate() : null;
+            const startHour = startD
+              ? startD.getHours() + startD.getMinutes() / 60
+              : 0;
+            let endHour = endD ? endD.getHours() + endD.getMinutes() / 60 : 0;
+            if (endHour === 0 && startD && endD && endD > startD) endHour = 24;
+
+            const item: AnalyticsBooking = {
               id: docSnap.id,
               userId: b.userId,
               userName: b.userName,
@@ -347,10 +358,16 @@ export default function AdminDashboard() {
               reservationFee: b.reservationFee,
               remainingAmount: b.remainingAmount,
               isRemainingPaid: b.isRemainingPaid,
-              startTimeMs: b.startTime?.toDate
-                ? b.startTime.toDate().getTime()
-                : undefined,
-            });
+              courtId: b.courtId,
+              date: b.date,
+              startTime: startHour,
+              endTime: endHour,
+              startTimeMs: startD ? startD.getTime() : undefined,
+            };
+            allDocs.push(item);
+
+            if (b.status === "CANCELLED" || b.status === "NO_SHOW") return acc;
+            activeDocs.push(item);
             const sport = b.sport?.toUpperCase();
             const amount = Number(b.totalAmount || b.amount || 0);
             if (sport === "FOOTBALL") acc.football += amount;
@@ -362,6 +379,7 @@ export default function AdminDashboard() {
           { football: 0, cricket: 0, badminton: 0, total: 0 },
         );
         setPeriodBookings(activeDocs);
+        setHistoryBookings(allDocs);
         setPeriodStats(nextStats);
         setStatsLoading(false);
       },
@@ -400,12 +418,14 @@ export default function AdminDashboard() {
             setView={setView}
             stats={periodStats}
             periodBookings={periodBookings}
+            historyBookings={historyBookings}
             registeredUsers={registeredUsers}
             periodMode={periodMode}
             setPeriodMode={setPeriodMode}
             anchorDate={anchorDate}
             setAnchorDate={setAnchorDate}
             statsLoading={statsLoading}
+            onBookingClick={(booking) => setReviewingBooking(booking)}
           />
         )}
 

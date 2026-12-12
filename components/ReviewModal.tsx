@@ -12,10 +12,13 @@ import {
 } from "@/services/adminService";
 import { useAuth } from "@/contexts/AuthContext";
 import {
+  formatTime,
   generateWhatsAppLink,
   getUserNotificationMessage,
 } from "@/lib/whatsappUtils";
 import { getGlobalSettings } from "@/services/settingsService";
+import { useCourts } from "@/hooks/useCourts";
+import { getCourtsForSport } from "@/services/courtService";
 
 type ReviewModalProps = {
   booking: Booking;
@@ -31,6 +34,7 @@ export default function ReviewModal({
   onUpdate,
 }: ReviewModalProps) {
   const { user, isAdmin } = useAuth();
+  const { courts } = useCourts();
   const [payment, setPayment] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState(false);
@@ -51,6 +55,36 @@ export default function ReviewModal({
       ? Number(booking.remainingAmount)
       : Math.max(0, totalAmount - advancePaid);
   const canMarkCollected = isAdmin && isConfirmed && !booking.isRemainingPaid;
+
+  const durationHours = Math.max(0, booking.endTime - booking.startTime);
+  const durationLabel =
+    durationHours < 1
+      ? `${Math.round(durationHours * 60)} mins`
+      : Number.isInteger(durationHours)
+        ? `${durationHours} ${durationHours === 1 ? "hr" : "hrs"}`
+        : `${durationHours.toFixed(2).replace(/\.?0+$/, "")} hrs`;
+
+  const formattedDate = booking.date
+    ? new Date(`${booking.date}T00:00:00`).toLocaleDateString("en-US", {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      })
+    : "—";
+
+  const sportCourts = getCourtsForSport(courts, booking.sport || "");
+  const courtIdx = sportCourts.findIndex((c) => c.id === booking.courtId);
+  const matchedCourt =
+    courtIdx >= 0
+      ? sportCourts[courtIdx]
+      : courts.find((c) => c.id === booking.courtId);
+  const courtLabel =
+    courtIdx >= 0
+      ? `Court ${courtIdx + 1}`
+      : booking.court
+        ? `Court ${booking.court}`
+        : matchedCourt?.name || "Court 1";
 
   useEffect(() => {
     getPaymentForBooking(String(booking.id)).then((data) => {
@@ -184,13 +218,29 @@ export default function ReviewModal({
           <div className="bg-zinc-50 dark:bg-zinc-900/50 p-3.5 rounded-2xl space-y-2 border border-zinc-100 dark:border-zinc-800">
             <div className="flex justify-between">
               <span className="text-[10px] font-bold text-zinc-400 uppercase">
-                Sport
+                Sport & Court
               </span>
               <span className="text-xs font-black text-zinc-900 dark:text-white">
-                {booking.sport}
+                {booking.sport} • {courtLabel}
               </span>
             </div>
             <div className="flex justify-between">
+              <span className="text-[10px] font-bold text-zinc-400 uppercase">
+                Date
+              </span>
+              <span className="text-xs font-black text-zinc-900 dark:text-white">
+                {formattedDate}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[10px] font-bold text-zinc-400 uppercase">
+                Time ({durationLabel})
+              </span>
+              <span className="text-xs font-black text-zinc-900 dark:text-white">
+                {formatTime(booking.startTime)} – {formatTime(booking.endTime)}
+              </span>
+            </div>
+            <div className="flex justify-between pt-1.5 border-t border-zinc-200/60 dark:border-zinc-800">
               <span className="text-[10px] font-bold text-zinc-400 uppercase">
                 Total Amount
               </span>

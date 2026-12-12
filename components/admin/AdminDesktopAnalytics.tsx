@@ -14,6 +14,7 @@ import {
   Clock,
 } from "lucide-react";
 import { CollectionPeriodMode } from "./AdminCollectionStats";
+import { formatTime } from "@/lib/whatsappUtils";
 
 export interface AnalyticsBooking {
   id: string;
@@ -28,6 +29,10 @@ export interface AnalyticsBooking {
   remainingAmount?: number;
   isRemainingPaid?: boolean;
   startTimeMs?: number;
+  startTime?: number;
+  endTime?: number;
+  date?: string;
+  courtId?: string;
 }
 
 export interface RegisteredUserSummary {
@@ -40,6 +45,7 @@ export interface RegisteredUserSummary {
 
 interface AdminDesktopAnalyticsProps {
   bookings: AnalyticsBooking[];
+  historyBookings?: AnalyticsBooking[];
   registeredUsers: RegisteredUserSummary[];
   availableSports: string[];
   periodMode: CollectionPeriodMode;
@@ -47,12 +53,14 @@ interface AdminDesktopAnalyticsProps {
   anchorDate: Date;
   setAnchorDate: (date: Date) => void;
   statsLoading?: boolean;
+  onBookingClick?: (booking: any) => void;
 }
 
 type ChartViewOption = "both" | "line" | "bar";
 
 export default function AdminDesktopAnalytics({
   bookings,
+  historyBookings,
   registeredUsers,
   availableSports,
   periodMode,
@@ -60,6 +68,7 @@ export default function AdminDesktopAnalytics({
   anchorDate,
   setAnchorDate,
   statsLoading = false,
+  onBookingClick,
 }: AdminDesktopAnalyticsProps) {
   const [sportFilter, setSportFilter] = useState<string>("ALL");
   const [chartView, setChartView] = useState<ChartViewOption>("both");
@@ -876,6 +885,140 @@ export default function AdminDesktopAnalytics({
           </table>
         </div>
       </div>
+
+      {/* Date-wise Booking History */}
+      {(() => {
+        const source = historyBookings ?? bookings;
+        const filtered =
+          sportFilter === "ALL"
+            ? source
+            : source.filter(
+                (b) => b.sport?.toUpperCase() === sportFilter.toUpperCase(),
+              );
+        const grouped = filtered.reduce(
+          (acc, b) => {
+            const d =
+              b.date ||
+              (b.startTimeMs
+                ? new Date(b.startTimeMs).toISOString().slice(0, 10)
+                : "Unknown");
+            if (!acc[d]) acc[d] = [];
+            acc[d].push(b);
+            return acc;
+          },
+          {} as Record<string, AnalyticsBooking[]>,
+        );
+        const sortedDates = Object.keys(grouped).sort((a, b) =>
+          b.localeCompare(a),
+        );
+
+        return (
+          <div className="bg-white dark:bg-zinc-900 rounded-3xl p-6 border border-zinc-100 dark:border-zinc-800 shadow-sm">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h3 className="text-base font-black text-zinc-900 dark:text-white">
+                  Booking History (Date-wise) ({filtered.length})
+                </h3>
+                <p className="text-[11px] font-bold text-zinc-400">
+                  Click any booking to view details or update payment
+                </p>
+              </div>
+            </div>
+
+            {sortedDates.length === 0 ? (
+              <p className="py-8 text-center text-xs font-bold text-zinc-400">
+                No bookings in this period.
+              </p>
+            ) : (
+              <div className="space-y-5 max-h-96 overflow-y-auto no-scrollbar pr-1">
+                {sortedDates.map((dateStr) => {
+                  const dayList = grouped[dateStr].sort(
+                    (a, b) => (b.startTime ?? 0) - (a.startTime ?? 0),
+                  );
+                  const dateLabel =
+                    dateStr !== "Unknown"
+                      ? new Date(`${dateStr}T00:00:00`).toLocaleDateString(
+                          "en-US",
+                          {
+                            weekday: "short",
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                          },
+                        )
+                      : dateStr;
+                  return (
+                    <div key={dateStr}>
+                      <div className="flex items-center justify-between mb-2 sticky top-0 bg-white dark:bg-zinc-900 py-1 z-10">
+                        <span className="text-[11px] font-black uppercase tracking-widest text-zinc-500">
+                          {dateLabel}
+                        </span>
+                        <span className="text-[10px] font-bold text-zinc-400">
+                          {dayList.length}{" "}
+                          {dayList.length === 1 ? "booking" : "bookings"}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        {dayList.map((b) => {
+                          const isCancelled =
+                            b.status === "CANCELLED" || b.status === "NO_SHOW";
+                          const isPending = b.status === "PAYMENT_SUBMITTED";
+                          const isDue =
+                            b.status === "CONFIRMED" && !b.isRemainingPaid;
+                          return (
+                            <button
+                              key={b.id}
+                              type="button"
+                              onClick={() => onBookingClick?.(b)}
+                              className="text-left p-3.5 rounded-2xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-100 dark:border-zinc-800 hover:border-lime-400 transition-all flex items-center justify-between gap-3"
+                            >
+                              <div className="min-w-0">
+                                <p className="text-xs font-black text-zinc-900 dark:text-white truncate">
+                                  {b.userName || "User"} • {b.sport}
+                                </p>
+                                <p className="text-[11px] font-bold text-zinc-400 mt-0.5">
+                                  {b.startTime !== undefined &&
+                                  b.endTime !== undefined
+                                    ? `${formatTime(b.startTime)} – ${formatTime(b.endTime)}`
+                                    : "—"}
+                                </p>
+                              </div>
+                              <div className="text-right shrink-0">
+                                <p className="text-xs font-black text-zinc-900 dark:text-white">
+                                  ₹{Number(b.totalAmount || b.amount || 0)}
+                                </p>
+                                <span
+                                  className={`inline-block mt-0.5 text-[9px] font-black uppercase px-2 py-0.5 rounded-full ${
+                                    isCancelled
+                                      ? "bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400"
+                                      : isPending
+                                        ? "bg-orange-100 dark:bg-orange-900/30 text-orange-600 dark:text-orange-400"
+                                        : isDue
+                                          ? "bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-400"
+                                          : "bg-lime-100 dark:bg-lime-900/30 text-lime-700 dark:text-lime-400"
+                                  }`}
+                                >
+                                  {isCancelled
+                                    ? b.status
+                                    : isPending
+                                      ? "Pending"
+                                      : isDue
+                                        ? "Balance Due"
+                                        : "Collected"}
+                                </span>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 }
