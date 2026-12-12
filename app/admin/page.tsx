@@ -22,6 +22,7 @@ import AdminHomeView from "@/components/admin/AdminHomeView";
 import { CollectionPeriodMode } from "@/components/admin/AdminCollectionStats";
 import AdminGroundsManager from "@/components/admin/AdminGroundsManager";
 import AdminSettings from "@/components/admin/AdminSettings";
+import UpiConfirmModal from "@/components/admin/UpiConfirmModal";
 import { useBookings } from "@/hooks/useBookings";
 import { useCourts } from "@/hooks/useCourts";
 import { getCourtHourlyRate, getCourtsForSport } from "@/services/courtService";
@@ -37,6 +38,8 @@ export default function AdminDashboard() {
   const [reviewingBooking, setReviewingBooking] = useState<any | null>(null);
   const [advancePayment, setAdvancePayment] = useState(70);
   const [upiId, setUpiId] = useState("");
+  const [initialUpiId, setInitialUpiId] = useState("");
+  const [isUpiConfirmOpen, setIsUpiConfirmOpen] = useState(false);
   const [adminPhone, setAdminPhone] = useState("");
   const [priceCricket, setPriceCricket] = useState(400);
   const [priceFootball, setPriceFootball] = useState(400);
@@ -65,7 +68,9 @@ export default function AdminDashboard() {
   useEffect(() => {
     getGlobalSettings().then((settings) => {
       setAdvancePayment(settings.advancePaymentAmount);
-      setUpiId(settings.upiId || "upiid@5enter");
+      const loadedUpi = settings.upiId || "upiid@5enter";
+      setUpiId(loadedUpi);
+      setInitialUpiId(loadedUpi);
       setAdminPhone(settings.adminPhone || "9000000000");
       setPriceCricket(settings.priceCricket || 400);
       setPriceFootball(settings.priceFootball || 400);
@@ -104,12 +109,12 @@ export default function AdminDashboard() {
 
   const sportCourts = getCourtsForSport(courts, selectedSport);
 
-  const handleUpdateSettings = async () => {
+  const performSaveSettings = async () => {
     setIsUpdatingSettings(true);
     try {
       await updateGlobalSettings({
         advancePaymentAmount: advancePayment,
-        upiId: upiId,
+        upiId: upiId.trim(),
         adminPhone: adminPhone,
         priceCricket: priceCricket,
         priceFootball: priceFootball,
@@ -117,6 +122,8 @@ export default function AdminDashboard() {
         openHour: openHour,
         closeHour: closeHour,
       });
+      setInitialUpiId(upiId.trim());
+      setIsUpiConfirmOpen(false);
       console.log(`[AdminSettings] Settings updated successfully`);
       setShowSaveSuccess(true);
       setTimeout(() => setShowSaveSuccess(false), 3000);
@@ -125,6 +132,14 @@ export default function AdminDashboard() {
     } finally {
       setIsUpdatingSettings(false);
     }
+  };
+
+  const handleUpdateSettings = async () => {
+    if (upiId.trim() && upiId.trim() !== initialUpiId.trim()) {
+      setIsUpiConfirmOpen(true);
+      return;
+    }
+    await performSaveSettings();
   };
 
   const getGroundKey = (s: string) =>
@@ -414,6 +429,15 @@ export default function AdminDashboard() {
               const endH = e === "00:00" && startH > 0 ? 24 : rawEndH;
               return Math.max(0, (endH - startH) * hRate);
             }}
+          />
+        )}
+
+        {isUpiConfirmOpen && (
+          <UpiConfirmModal
+            upiId={upiId}
+            saving={isUpdatingSettings}
+            onConfirmSave={performSaveSettings}
+            onCancel={() => setIsUpiConfirmOpen(false)}
           />
         )}
 

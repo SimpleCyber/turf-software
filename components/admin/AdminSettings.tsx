@@ -193,53 +193,6 @@ export default function AdminSettings({
             </div>
           </div>
 
-          {/* Pricing Section */}
-          {availableSports.length > 0 && (
-            <div className="pt-2">
-              <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-4">
-                Hourly Pricing (₹)
-              </p>
-              <div className="grid grid-cols-3 gap-2 sm:gap-3">
-                {availableSports.includes("CRICKET") && (
-                  <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-3 sm:px-4 py-2 sm:py-3 border border-zinc-100 dark:border-zinc-800">
-                    <label className="text-[7px] sm:text-[8px] font-black text-zinc-400 uppercase tracking-tighter block mb-1">
-                      Cricket
-                    </label>
-                    <NumericInput
-                      value={priceCricket}
-                      onChange={setPriceCricket}
-                      className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-xs sm:text-sm"
-                    />
-                  </div>
-                )}
-                {availableSports.includes("FOOTBALL") && (
-                  <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-3 sm:px-4 py-2 sm:py-3 border border-zinc-100 dark:border-zinc-800">
-                    <label className="text-[7px] sm:text-[8px] font-black text-zinc-400 uppercase tracking-tighter block mb-1">
-                      Football
-                    </label>
-                    <NumericInput
-                      value={priceFootball}
-                      onChange={setPriceFootball}
-                      className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-xs sm:text-sm"
-                    />
-                  </div>
-                )}
-                {availableSports.includes("BADMINTON") && (
-                  <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-3 sm:px-4 py-2 sm:py-3 border border-zinc-100 dark:border-zinc-800">
-                    <label className="text-[7px] sm:text-[8px] font-black text-zinc-400 uppercase tracking-tighter block mb-1">
-                      Badminton
-                    </label>
-                    <NumericInput
-                      value={priceBadminton}
-                      onChange={setPriceBadminton}
-                      className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-xs sm:text-sm"
-                    />
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
           {/* Operating Hours Section */}
           <div className="pt-2">
             <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-4">
