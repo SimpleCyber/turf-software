@@ -62,9 +62,16 @@ export default function Home() {
     setNewBookingEnd(end);
   }, []);
 
-  const { groundBookings, allBookings } = useBookings(user);
-  const { courts } = useCourts();
+  const { groundBookings, allBookings, loading: bookingsLoading } = useBookings(user);
+  const { courts, loading: courtsLoading } = useCourts();
   const sportCourts = getCourtsForSport(courts, selectedSport);
+  const availableSports = Array.from(
+    new Set(
+      courts
+        .filter((c) => c.isActive)
+        .flatMap((c) => c.allowedSports || []),
+    ),
+  );
 
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [pendingBookingData, setPendingBookingData] = useState<{
@@ -247,16 +254,24 @@ export default function Home() {
       {/* ... (background and views) */}
       {view === "home" && (
         <HomeView
-          categories={CATEGORIES}
-          turfs={TURFS.map((t) => ({
-            ...t,
-            price:
-              t.sport === "Football"
-                ? priceFootball
-                : t.sport === "Badminton"
-                  ? priceBadminton
-                  : priceCricket,
-          }))}
+          categories={CATEGORIES.filter((c) =>
+            availableSports.includes(c.name.toUpperCase() as SportType),
+          )}
+          turfs={TURFS.filter((t) =>
+            availableSports.includes(t.sport.toUpperCase() as SportType),
+          ).map((t) => {
+            const matchingCourt = getCourtsForSport(courts, t.sport)[0];
+            return {
+              ...t,
+              price: getCourtHourlyRate(matchingCourt, t.sport, {
+                cricket: priceCricket,
+                football: priceFootball,
+                badminton: priceBadminton,
+              }),
+            };
+          })}
+          availableSports={availableSports}
+          loading={courtsLoading}
           onOpenBooking={(s) => {
             setSelectedSport(s);
             const { start, end } = getNextHourTimes();
@@ -271,6 +286,7 @@ export default function Home() {
           selectedSport={selectedSport}
           courts={sportCourts}
           allBookings={allBookings}
+          loading={courtsLoading || bookingsLoading}
           openHour={openHour}
           closeHour={closeHour}
           onBack={() => setView("home")}
@@ -355,6 +371,7 @@ export default function Home() {
           reservationFee={advancePayment}
           openHour={openHour}
           closeHour={closeHour}
+          availableSports={availableSports}
           calculateAmount={(s, e, sp, court) => {
             const hRate = getCourtHourlyRate(court, sp, {
               cricket: priceCricket,

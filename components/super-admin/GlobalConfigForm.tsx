@@ -1,5 +1,6 @@
 import { CreditCard, IndianRupee, Calendar, Loader2, Save } from "lucide-react";
 import { SuperSettings } from "@/services/superAdminService";
+import NumericInput from "@/components/NumericInput";
 
 interface GlobalConfigFormProps {
   settings: SuperSettings;
@@ -42,13 +43,12 @@ export default function GlobalConfigForm({
           </label>
           <div className="relative">
             <IndianRupee className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
-            <input
-              type="number"
+            <NumericInput
               value={settings.subscriptionFee}
-              onChange={(e) =>
+              onChange={(val) =>
                 setSettings({
                   ...settings,
-                  subscriptionFee: Number(e.target.value),
+                  subscriptionFee: val,
                 })
               }
               className="w-full bg-zinc-50 dark:bg-zinc-800/50 border-none rounded-2xl p-4 pl-10 font-bold text-zinc-900 dark:text-white focus:ring-2 focus:ring-lime-500 transition-all outline-none"
@@ -63,19 +63,18 @@ export default function GlobalConfigForm({
           </label>
           <div className="relative">
             <Calendar className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
-            <input
-              type="number"
+            <NumericInput
+              min={0}
               value={settings.gracePeriodDays}
-              onChange={(e) =>
+              onChange={(val) =>
                 setSettings({
                   ...settings,
-                  gracePeriodDays: Number(e.target.value),
+                  gracePeriodDays: val,
                 })
               }
               className="w-full bg-zinc-50 dark:bg-zinc-800/50 border-none rounded-2xl p-4 pl-10 font-bold text-zinc-900 dark:text-white focus:ring-2 focus:ring-lime-500 transition-all outline-none"
               placeholder="3"
               required
-              min="0"
             />
           </div>
         </div>

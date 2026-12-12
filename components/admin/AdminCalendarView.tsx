@@ -1,13 +1,21 @@
 import BookingGrid from "@/components/BookingGrid";
 import { Court } from "@/types/firebase";
 
+const SPORT_META: Record<string, { label: string; emoji: string }> = {
+  FOOTBALL: { label: "Football", emoji: "⚽" },
+  CRICKET: { label: "Cricket", emoji: "🏏" },
+  BADMINTON: { label: "Badminton", emoji: "🏸" },
+};
+
 interface AdminCalendarViewProps {
   selectedSport: string;
   setSelectedSport: (sport: string) => void;
-  pendingCounts: { football: number; badminton: number };
+  availableSports?: string[];
+  pendingCounts: { football: number; cricket?: number; badminton: number };
   courts: Court[];
   allBookings: any[];
   todayStr: string;
+  loading?: boolean;
   openHour?: number;
   closeHour?: number;
   setReviewingBooking: (booking: any) => void;
@@ -17,10 +25,12 @@ interface AdminCalendarViewProps {
 export default function AdminCalendarView({
   selectedSport,
   setSelectedSport,
+  availableSports = [],
   pendingCounts,
   courts,
   allBookings,
   todayStr,
+  loading = false,
   openHour = 0,
   closeHour = 24,
   setReviewingBooking,
@@ -30,6 +40,15 @@ export default function AdminCalendarView({
     { length: Math.max(1, closeHour - openHour) },
     (_, i) => openHour + i,
   );
+
+  const getPendingCount = (sportUpper: string) => {
+    if (sportUpper === "FOOTBALL") return pendingCounts.football;
+    if (sportUpper === "CRICKET")
+      return pendingCounts.cricket ?? pendingCounts.football;
+    if (sportUpper === "BADMINTON") return pendingCounts.badminton;
+    return 0;
+  };
+
   return (
     <main className="flex-1 flex flex-col h-screen overflow-hidden">
       <div className="px-5 pt-12 pb-4 flex justify-between items-center bg-white dark:bg-zinc-950">
@@ -46,36 +65,39 @@ export default function AdminCalendarView({
           </p>
         </div>
         <div className="flex gap-2">
-          <button
-            onClick={() => setSelectedSport("Football")}
-            title="Football & Cricket"
-            className={`w-10 h-10 rounded-xl flex items-center justify-center shadow-sm text-lg relative ${selectedSport === "Football" || selectedSport === "Cricket" ? "bg-[#d9f99d]" : "bg-zinc-100 dark:bg-zinc-900"}`}
-          >
-            ⚽
-            {pendingCounts.football > 0 && (
-              <span className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-[10px] font-black rounded-full flex items-center justify-center border-2 border-white dark:border-zinc-950 animate-pulse">
-                {pendingCounts.football}
-              </span>
-            )}
-          </button>
-          <button
-            onClick={() => setSelectedSport("Badminton")}
-            title="Badminton"
-            className={`w-10 h-10 rounded-xl flex items-center justify-center shadow-sm text-lg relative ${selectedSport === "Badminton" ? "bg-[#d9f99d]" : "bg-zinc-100 dark:bg-zinc-900"}`}
-          >
-            🏸
-            {pendingCounts.badminton > 0 && (
-              <span className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-[10px] font-black rounded-full flex items-center justify-center border-2 border-white dark:border-zinc-950 animate-pulse">
-                {pendingCounts.badminton}
-              </span>
-            )}
-          </button>
+          {availableSports.map((sport) => {
+            const upper = sport.toUpperCase();
+            const meta = SPORT_META[upper];
+            if (!meta) return null;
+            const isSelected = selectedSport.toUpperCase() === upper;
+            const pending = getPendingCount(upper);
+            return (
+              <button
+                key={upper}
+                onClick={() => setSelectedSport(meta.label)}
+                title={meta.label}
+                className={`w-10 h-10 rounded-xl flex items-center justify-center shadow-sm text-lg relative ${
+                  isSelected
+                    ? "bg-[#d9f99d]"
+                    : "bg-zinc-100 dark:bg-zinc-900"
+                }`}
+              >
+                {meta.emoji}
+                {pending > 0 && (
+                  <span className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-[10px] font-black rounded-full flex items-center justify-center border-2 border-white dark:border-zinc-950 animate-pulse">
+                    {pending}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
       </div>
       <div className="flex-1 flex flex-col overflow-hidden">
         <BookingGrid
           hours={hours}
           courts={courts}
+          loading={loading}
           currentBookings={allBookings.filter((b: any) => {
             if (b.startTimestamp && b.endTimestamp) {
               const gStart = new Date();

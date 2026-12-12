@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Plus, Trash2, Power, Loader2 } from "lucide-react";
+import NumericInput from "@/components/NumericInput";
 import { Court, SportType } from "@/types/firebase";
 import {
   createCourt,
@@ -12,6 +13,7 @@ import {
 
 interface AdminGroundsManagerProps {
   courts: Court[];
+  loading?: boolean;
 }
 
 const SPORTS_LIST: { id: SportType; label: string; emoji: string }[] = [
@@ -22,6 +24,7 @@ const SPORTS_LIST: { id: SportType; label: string; emoji: string }[] = [
 
 export default function AdminGroundsManager({
   courts,
+  loading = false,
 }: AdminGroundsManagerProps) {
   const [name, setName] = useState("");
   const [courtCount, setCourtCount] = useState(1);
@@ -123,7 +126,16 @@ export default function AdminGroundsManager({
           <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-3">
             Active & Configured Spaces ({courts.length})
           </p>
-          {courts.length === 0 ? (
+          {loading ? (
+            <div className="grid md:grid-cols-2 gap-3">
+              {[1, 2].map((i) => (
+                <div
+                  key={i}
+                  className="h-20 rounded-2xl bg-zinc-100 dark:bg-zinc-800 animate-pulse"
+                />
+              ))}
+            </div>
+          ) : courts.length === 0 ? (
             <div className="p-6 rounded-2xl border border-dashed border-zinc-200 dark:border-zinc-800 text-center text-xs font-bold text-zinc-400">
               No grounds or courts added yet. Use the form below to add your
               first ground or courts.
@@ -223,14 +235,11 @@ export default function AdminGroundsManager({
               <label className="text-[8px] font-black text-zinc-400 uppercase tracking-tighter block mb-1">
                 Number of Courts
               </label>
-              <input
-                type="number"
+              <NumericInput
                 min={1}
                 max={20}
                 value={courtCount}
-                onChange={(e) =>
-                  setCourtCount(Math.max(1, Math.min(20, Number(e.target.value))))
-                }
+                onChange={setCourtCount}
                 className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-sm"
               />
             </div>
@@ -239,11 +248,10 @@ export default function AdminGroundsManager({
               <label className="text-[8px] font-black text-zinc-400 uppercase tracking-tighter block mb-1">
                 Hourly Price (₹)
               </label>
-              <input
-                type="number"
+              <NumericInput
                 min={0}
                 value={pricePerHour}
-                onChange={(e) => setPricePerHour(Number(e.target.value))}
+                onChange={setPricePerHour}
                 className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-sm"
               />
             </div>

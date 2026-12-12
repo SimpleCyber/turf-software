@@ -17,6 +17,7 @@ export function useBookings(user: any) {
     {},
   );
   const [allBookings, setAllBookings] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const [userCache, setUserCache] = useState<Record<string, string>>({});
   const userCacheRef = useRef<Record<string, string>>({});
 
@@ -144,9 +145,10 @@ export function useBookings(user: any) {
       });
       setGroundBookings(bookingsByGround);
       setAllBookings(allList);
+      setLoading(false);
     });
     return () => unsubscribe();
   }, [user]);
 
-  return { groundBookings, allBookings, userCache };
+  return { groundBookings, allBookings, loading, userCache };
 }

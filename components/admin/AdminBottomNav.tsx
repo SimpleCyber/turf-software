@@ -1,8 +1,8 @@
 "use client";
 
-import { Home, Calendar, LayoutGrid, User } from "lucide-react";
+import { Home, Calendar, LayoutGrid, Settings, User } from "lucide-react";
 
-export type AdminView = "home" | "calendar" | "courts" | "profile";
+export type AdminView = "home" | "calendar" | "courts" | "settings" | "profile";
 
 type AdminBottomNavProps = {
   view: AdminView;
@@ -45,6 +45,17 @@ export default function AdminBottomNav({ view, setView }: AdminBottomNavProps) {
           }`}
         >
           <LayoutGrid className="w-6 h-6" />
+        </button>
+        <button
+          onClick={() => setView("settings")}
+          title="Settings"
+          className={`flex-1 flex justify-center py-4 rounded-[24px] transition-all ${
+            view === "settings"
+              ? "bg-[#1e293b] text-lime-400 shadow-lg scale-105"
+              : "text-zinc-400"
+          }`}
+        >
+          <Settings className="w-6 h-6" />
         </button>
         <button
           onClick={() => setView("profile")}

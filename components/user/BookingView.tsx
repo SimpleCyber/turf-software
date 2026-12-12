@@ -9,6 +9,7 @@ type BookingViewProps = {
   selectedSport: string;
   courts: Court[];
   allBookings: Booking[];
+  loading?: boolean;
   openHour?: number;
   closeHour?: number;
   onBack: () => void;
@@ -21,6 +22,7 @@ export default function BookingView({
   selectedSport,
   courts,
   allBookings,
+  loading = false,
   openHour = 0,
   closeHour = 24,
   onBack,
@@ -87,6 +89,7 @@ export default function BookingView({
         hours={hours}
         courts={courts}
         currentBookings={currentBookings}
+        loading={loading}
         onBookingClick={onBookingClick}
         onSlotClick={onSlotClick}
       />

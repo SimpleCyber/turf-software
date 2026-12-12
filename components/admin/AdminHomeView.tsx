@@ -1,92 +1,63 @@
 import AdminHeader from "@/components/admin/AdminHeader";
-import AdminCollectionStats from "@/components/admin/AdminCollectionStats";
-import AdminSettings from "@/components/admin/AdminSettings";
+import AdminCollectionStats, {
+  CollectionPeriodMode,
+} from "@/components/admin/AdminCollectionStats";
 import { AdminView } from "@/components/admin/AdminBottomNav";
 
 interface AdminHomeViewProps {
   pendingCounts: { football: number; badminton: number };
+  availableSports?: string[];
+  loading?: boolean;
   setSelectedSport: (sport: string) => void;
   setView: (view: AdminView) => void;
   stats: any;
-  advancePayment: number;
-  setAdvancePayment: (val: number) => void;
-  upiId: string;
-  setUpiId: (val: string) => void;
-  adminPhone: string;
-  setAdminPhone: (val: string) => void;
-  priceCricket: number;
-  setPriceCricket: (val: number) => void;
-  priceFootball: number;
-  setPriceFootball: (val: number) => void;
-  priceBadminton: number;
-  setPriceBadminton: (val: number) => void;
-  openHour: number;
-  setOpenHour: (val: number) => void;
-  closeHour: number;
-  setCloseHour: (val: number) => void;
-  handleUpdateSettings: () => Promise<void>;
-  isUpdatingSettings: boolean;
-  showSaveSuccess: boolean;
+  periodMode: CollectionPeriodMode;
+  setPeriodMode: (mode: CollectionPeriodMode) => void;
+  anchorDate: Date;
+  setAnchorDate: (date: Date) => void;
+  statsLoading?: boolean;
 }
 
 export default function AdminHomeView({
   pendingCounts,
+  availableSports = [],
+  loading = false,
   setSelectedSport,
   setView,
   stats,
-  advancePayment,
-  setAdvancePayment,
-  upiId,
-  setUpiId,
-  adminPhone,
-  setAdminPhone,
-  priceCricket,
-  setPriceCricket,
-  priceFootball,
-  setPriceFootball,
-  priceBadminton,
-  setPriceBadminton,
-  openHour,
-  setOpenHour,
-  closeHour,
-  setCloseHour,
-  handleUpdateSettings,
-  isUpdatingSettings,
-  showSaveSuccess,
+  periodMode,
+  setPeriodMode,
+  anchorDate,
+  setAnchorDate,
+  statsLoading,
 }: AdminHomeViewProps) {
   return (
     <main className="flex-1 overflow-y-auto no-scrollbar">
       <AdminHeader
         pendingCounts={pendingCounts}
+        availableSports={availableSports}
+        loading={loading}
         onSportSelect={(sport) => {
           setSelectedSport(sport);
           setView("calendar");
         }}
       />
 
-      <AdminCollectionStats stats={stats} />
-
-      <AdminSettings
-        advancePayment={advancePayment}
-        setAdvancePayment={setAdvancePayment}
-        upiId={upiId}
-        setUpiId={setUpiId}
-        adminPhone={adminPhone}
-        setAdminPhone={setAdminPhone}
-        priceCricket={priceCricket}
-        setPriceCricket={setPriceCricket}
-        priceFootball={priceFootball}
-        setPriceFootball={setPriceFootball}
-        priceBadminton={priceBadminton}
-        setPriceBadminton={setPriceBadminton}
-        openHour={openHour}
-        setOpenHour={setOpenHour}
-        closeHour={closeHour}
-        setCloseHour={setCloseHour}
-        onUpdateSettings={handleUpdateSettings}
-        isUpdatingSettings={isUpdatingSettings}
-        showSaveSuccess={showSaveSuccess}
-      />
+      {loading ? (
+        <div className="px-5 space-y-6 mb-8">
+          <div className="h-72 rounded-[40px] bg-zinc-200 dark:bg-zinc-800 animate-pulse" />
+        </div>
+      ) : (
+        <AdminCollectionStats
+          stats={stats}
+          availableSports={availableSports}
+          periodMode={periodMode}
+          setPeriodMode={setPeriodMode}
+          anchorDate={anchorDate}
+          setAnchorDate={setAnchorDate}
+          statsLoading={statsLoading}
+        />
+      )}
     </main>
   );
 }

@@ -7,8 +7,7 @@ import {
   query,
   onSnapshot,
   where,
-  documentId,
-  getDocs,
+  Timestamp,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import {
@@ -20,7 +19,9 @@ import AdminBottomNav, { AdminView } from "@/components/admin/AdminBottomNav";
 import ReviewModal from "@/components/ReviewModal";
 import AdminCalendarView from "@/components/admin/AdminCalendarView";
 import AdminHomeView from "@/components/admin/AdminHomeView";
+import { CollectionPeriodMode } from "@/components/admin/AdminCollectionStats";
 import AdminGroundsManager from "@/components/admin/AdminGroundsManager";
+import AdminSettings from "@/components/admin/AdminSettings";
 import { useBookings } from "@/hooks/useBookings";
 import { useCourts } from "@/hooks/useCourts";
 import { getCourtHourlyRate, getCourtsForSport } from "@/services/courtService";
@@ -43,12 +44,22 @@ export default function AdminDashboard() {
   const [openHour, setOpenHour] = useState(0);
   const [closeHour, setCloseHour] = useState(24);
   const [isUpdatingSettings, setIsUpdatingSettings] = useState(false);
+  const [settingsLoading, setSettingsLoading] = useState(true);
   const [showSaveSuccess, setShowSaveSuccess] = useState(false);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [newBookingStart, setNewBookingStart] = useState("");
   const [newBookingEnd, setNewBookingEnd] = useState("");
   const [selectedCourtId, setSelectedCourtId] = useState("");
+  const [periodMode, setPeriodMode] = useState<CollectionPeriodMode>("daily");
+  const [anchorDate, setAnchorDate] = useState<Date>(() => new Date());
+  const [periodStats, setPeriodStats] = useState({
+    football: 0,
+    cricket: 0,
+    badminton: 0,
+    total: 0,
+  });
+  const [statsLoading, setStatsLoading] = useState(true);
   const { user, userData } = useAuth();
 
   useEffect(() => {
@@ -61,11 +72,36 @@ export default function AdminDashboard() {
       setPriceBadminton(settings.priceBadminton || 300);
       setOpenHour(settings.openHour ?? 0);
       setCloseHour(settings.closeHour ?? 24);
+      setSettingsLoading(false);
     });
   }, []);
 
-  const { groundBookings, allBookings } = useBookings(null);
-  const { courts } = useCourts();
+  const { groundBookings, allBookings, loading: bookingsLoading } = useBookings(null);
+  const { courts, loading: courtsLoading } = useCourts();
+  const availableSports = Array.from(
+    new Set(
+      courts
+        .filter((c) => c.isActive)
+        .flatMap((c) => c.allowedSports || []),
+    ),
+  );
+
+  useEffect(() => {
+    if (
+      availableSports.length > 0 &&
+      !availableSports.includes(selectedSport.toUpperCase() as any)
+    ) {
+      const first = availableSports[0];
+      setSelectedSport(
+        first === "BADMINTON"
+          ? "Badminton"
+          : first === "CRICKET"
+            ? "Cricket"
+            : "Football",
+      );
+    }
+  }, [availableSports, selectedSport]);
+
   const sportCourts = getCourtsForSport(courts, selectedSport);
 
   const handleUpdateSettings = async () => {
@@ -156,26 +192,92 @@ export default function AdminDashboard() {
     }
   };
 
-  // Calculate collection stats
+  // Calculate collection stats for selected period (daily / monthly / yearly)
   const now = new Date();
   const todayStr = `${now.getFullYear()}-${(now.getMonth() + 1).toString().padStart(2, "0")}-${now.getDate().toString().padStart(2, "0")}`;
 
-  console.log(`[AdminDashboard] Calculating stats for date: ${todayStr}`);
-  const allBookingsToday = Object.values(groundBookings)
-    .flat()
-    .filter((b) => b.date === todayStr);
-  const stats = allBookingsToday.reduce(
-    (acc, b) => {
-      const sport = b.sport?.toUpperCase();
-      const amount = Number(b.totalAmount || b.amount || 0);
-      if (sport === "FOOTBALL") acc.football += amount;
-      else if (sport === "CRICKET") acc.cricket += amount;
-      else if (sport === "BADMINTON") acc.badminton += amount;
-      acc.total += amount;
-      return acc;
-    },
-    { football: 0, cricket: 0, badminton: 0, total: 0 },
-  );
+  useEffect(() => {
+    setStatsLoading(true);
+    let start: Date;
+    let end: Date;
+
+    if (periodMode === "daily") {
+      start = new Date(
+        anchorDate.getFullYear(),
+        anchorDate.getMonth(),
+        anchorDate.getDate(),
+        0,
+        0,
+        0,
+        0,
+      );
+      end = new Date(
+        anchorDate.getFullYear(),
+        anchorDate.getMonth(),
+        anchorDate.getDate() + 1,
+        0,
+        0,
+        0,
+        0,
+      );
+    } else if (periodMode === "monthly") {
+      start = new Date(
+        anchorDate.getFullYear(),
+        anchorDate.getMonth(),
+        1,
+        0,
+        0,
+        0,
+        0,
+      );
+      end = new Date(
+        anchorDate.getFullYear(),
+        anchorDate.getMonth() + 1,
+        1,
+        0,
+        0,
+        0,
+        0,
+      );
+    } else {
+      start = new Date(anchorDate.getFullYear(), 0, 1, 0, 0, 0, 0);
+      end = new Date(anchorDate.getFullYear() + 1, 0, 1, 0, 0, 0, 0);
+    }
+
+    const q = query(
+      collection(db, "bookings"),
+      where("startTime", ">=", Timestamp.fromDate(start)),
+      where("startTime", "<", Timestamp.fromDate(end)),
+    );
+
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const nextStats = snapshot.docs.reduce(
+          (acc, docSnap) => {
+            const b = docSnap.data() as any;
+            if (b.status === "CANCELLED" || b.status === "NO_SHOW") return acc;
+            const sport = b.sport?.toUpperCase();
+            const amount = Number(b.totalAmount || b.amount || 0);
+            if (sport === "FOOTBALL") acc.football += amount;
+            else if (sport === "CRICKET") acc.cricket += amount;
+            else if (sport === "BADMINTON") acc.badminton += amount;
+            acc.total += amount;
+            return acc;
+          },
+          { football: 0, cricket: 0, badminton: 0, total: 0 },
+        );
+        setPeriodStats(nextStats);
+        setStatsLoading(false);
+      },
+      (err) => {
+        console.error("[AdminDashboard] Stats query error:", err);
+        setStatsLoading(false);
+      },
+    );
+
+    return () => unsubscribe();
+  }, [periodMode, anchorDate]);
 
   // Calculate pending counts for notification bubbles (today's pending only)
   const pendingCounts = Object.entries(groundBookings).reduce(
@@ -196,9 +298,42 @@ export default function AdminDashboard() {
         {view === "home" && (
           <AdminHomeView
             pendingCounts={pendingCounts}
+            availableSports={availableSports}
+            loading={courtsLoading || bookingsLoading || settingsLoading}
             setSelectedSport={setSelectedSport}
             setView={setView}
-            stats={stats}
+            stats={periodStats}
+            periodMode={periodMode}
+            setPeriodMode={setPeriodMode}
+            anchorDate={anchorDate}
+            setAnchorDate={setAnchorDate}
+            statsLoading={statsLoading}
+          />
+        )}
+
+        {view === "calendar" && (
+          <AdminCalendarView
+            selectedSport={selectedSport}
+            setSelectedSport={setSelectedSport}
+            availableSports={availableSports}
+            pendingCounts={pendingCounts}
+            courts={sportCourts}
+            allBookings={allBookings}
+            todayStr={todayStr}
+            loading={courtsLoading || bookingsLoading}
+            openHour={openHour}
+            closeHour={closeHour}
+            setReviewingBooking={setReviewingBooking}
+            handleSlotClick={handleSlotClick}
+          />
+        )}
+
+        {view === "courts" && (
+          <AdminGroundsManager courts={courts} loading={courtsLoading} />
+        )}
+
+        {view === "settings" && (
+          <AdminSettings
             advancePayment={advancePayment}
             setAdvancePayment={setAdvancePayment}
             upiId={upiId}
@@ -215,28 +350,12 @@ export default function AdminDashboard() {
             setOpenHour={setOpenHour}
             closeHour={closeHour}
             setCloseHour={setCloseHour}
-            handleUpdateSettings={handleUpdateSettings}
+            availableSports={availableSports}
+            onUpdateSettings={handleUpdateSettings}
             isUpdatingSettings={isUpdatingSettings}
             showSaveSuccess={showSaveSuccess}
           />
         )}
-
-        {view === "calendar" && (
-          <AdminCalendarView
-            selectedSport={selectedSport}
-            setSelectedSport={setSelectedSport}
-            pendingCounts={pendingCounts}
-            courts={sportCourts}
-            allBookings={allBookings}
-            todayStr={todayStr}
-            openHour={openHour}
-            closeHour={closeHour}
-            setReviewingBooking={setReviewingBooking}
-            handleSlotClick={handleSlotClick}
-          />
-        )}
-
-        {view === "courts" && <AdminGroundsManager courts={courts} />}
 
         {view === "profile" && <ProfileView />}
 
@@ -280,6 +399,7 @@ export default function AdminDashboard() {
             reservationFee={advancePayment}
             openHour={openHour}
             closeHour={closeHour}
+            availableSports={availableSports}
             isAdmin={true}
             calculateAmount={(s, e, sp, court) => {
               const hRate = getCourtHourlyRate(court, sp, {

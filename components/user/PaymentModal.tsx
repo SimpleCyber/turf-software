@@ -74,98 +74,95 @@ export default function PaymentModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/70 backdrop-blur-md z-[110] flex items-end sm:items-center justify-center p-4">
-      <div className="bg-white dark:bg-zinc-950 w-full max-w-sm rounded-[40px] p-8 shadow-2xl animate-in slide-in-from-bottom duration-500 relative overflow-hidden">
+    <div className="fixed inset-0 bg-black/70 backdrop-blur-md z-[110] flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div className="bg-white dark:bg-zinc-950 w-full max-w-sm rounded-t-[28px] sm:rounded-[28px] p-5 sm:p-6 shadow-2xl animate-in slide-in-from-bottom duration-300 relative max-h-[90vh] overflow-y-auto no-scrollbar">
+        <div className="w-10 h-1 bg-zinc-200 dark:bg-zinc-800 rounded-full mx-auto mb-3 sm:hidden" />
+
         {/* Header */}
-        <div className="flex justify-between items-center mb-6">
+        <div className="flex justify-between items-center mb-4">
           <div>
-            <h3 className="text-2xl font-black text-zinc-900 dark:text-white">
+            <h3 className="text-xl font-black text-zinc-900 dark:text-white leading-tight">
               Advance Payment
             </h3>
-            <p className="text-xs font-bold text-zinc-400 uppercase tracking-wider">
+            <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
               Secure your slot
             </p>
           </div>
           <button
             onClick={onClose}
-            className="bg-zinc-100 dark:bg-zinc-800 p-3 rounded-full hover:rotate-90 transition-transform"
+            className="bg-zinc-100 dark:bg-zinc-800 p-2 rounded-full hover:rotate-90 transition-transform"
           >
-            <X className="w-5 h-5 text-zinc-400" />
+            <X className="w-4 h-4 text-zinc-400" />
           </button>
         </div>
 
         {error && (
-          <div className="mb-6 p-4 bg-red-50 dark:bg-red-900/20 rounded-2xl text-red-600 text-xs font-bold border border-red-100 dark:border-red-900/30">
+          <div className="mb-3 p-3 bg-red-50 dark:bg-red-900/20 rounded-xl text-red-600 text-[11px] font-bold border border-red-100 dark:border-red-900/30">
             {error}
           </div>
         )}
 
-        <div className="space-y-6">
+        <div className="space-y-3.5">
           {/* Amount Display */}
-          <div className="bg-lime-50 dark:bg-lime-900/10 p-4 rounded-[24px] text-center border border-lime-100 dark:border-lime-900/30">
-            <p className="text-[10px] font-bold text-lime-600 dark:text-lime-400 uppercase tracking-widest mb-1">
+          <div className="bg-lime-50 dark:bg-lime-900/10 px-4 py-2.5 rounded-2xl flex items-center justify-between border border-lime-100 dark:border-lime-900/30">
+            <p className="text-[10px] font-bold text-lime-600 dark:text-lime-400 uppercase tracking-widest">
               Amount to Pay
             </p>
-            <p className="text-3xl font-black text-zinc-900 dark:text-white">
+            <p className="text-2xl font-black text-zinc-900 dark:text-white">
               ₹ {amount}
             </p>
           </div>
 
-          {/* QR Code Section */}
-          <div className="flex flex-col items-center">
-            <div className="bg-white p-2 rounded-2xl shadow-sm border border-zinc-100 mb-3">
-              {/* Using a reliable public QR API */}
+          {/* QR Code & UPI Section */}
+          <div className="flex flex-col items-center bg-zinc-50 dark:bg-zinc-900/40 p-3.5 rounded-2xl border border-zinc-100 dark:border-zinc-800">
+            <div className="bg-white p-1.5 rounded-xl shadow-sm border border-zinc-100 mb-2.5">
               <img
                 src={qrCodeUrl}
                 alt="Payment QR Code"
-                className="w-40 h-40 rounded-xl"
+                className="w-28 h-28 rounded-lg"
               />
             </div>
-            <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-1">
-              UPI Details
-            </p>
-            <div className="w-full mt-3">
-              <div className="flex items-center justify-between gap-2 bg-zinc-50 dark:bg-zinc-900/50 px-4 py-3.5 rounded-2xl border border-zinc-100 dark:border-zinc-800">
-                <div className="flex flex-col min-w-0">
-                  <span className="text-[8px] font-black text-zinc-400 uppercase tracking-tighter mb-0.5">
-                    UPI ID
-                  </span>
-                  <span className="text-xs font-mono font-bold text-zinc-700 dark:text-zinc-300 select-all truncate">
-                    {cleanUpiId}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={handleCopyUpi}
-                    title="Copy UPI ID"
-                    className="p-2 bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 rounded-xl border border-zinc-200 dark:border-zinc-700 active:scale-95 transition-all"
-                  >
-                    {copied ? (
-                      <Check className="w-4 h-4 text-lime-600" />
-                    ) : (
-                      <Copy className="w-4 h-4" />
-                    )}
-                  </button>
-                  <a
-                    href={upiLink}
-                    className="flex items-center gap-1.5 px-3 py-2 bg-lime-50 dark:bg-lime-900/20 text-lime-600 dark:text-lime-400 rounded-xl text-[9px] font-black uppercase tracking-widest active:scale-95 transition-all border border-lime-100 dark:border-lime-900/30"
-                  >
-                    Pay via App
-                    <ChevronRight className="w-4 h-4" />
-                  </a>
-                </div>
+
+            <div className="w-full flex items-center justify-between gap-2 bg-white dark:bg-zinc-900 px-3 py-2.5 rounded-xl border border-zinc-100 dark:border-zinc-800">
+              <div className="flex flex-col min-w-0">
+                <span className="text-[8px] font-black text-zinc-400 uppercase tracking-tighter">
+                  UPI ID
+                </span>
+                <span className="text-xs font-mono font-bold text-zinc-700 dark:text-zinc-300 select-all truncate">
+                  {cleanUpiId}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleCopyUpi}
+                  title="Copy UPI ID"
+                  className="p-2 bg-zinc-50 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 rounded-lg border border-zinc-200 dark:border-zinc-700 active:scale-95 transition-all"
+                >
+                  {copied ? (
+                    <Check className="w-3.5 h-3.5 text-lime-600" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                </button>
+                <a
+                  href={upiLink}
+                  className="flex items-center gap-1 px-2.5 py-2 bg-lime-50 dark:bg-lime-900/20 text-lime-600 dark:text-lime-400 rounded-lg text-[9px] font-black uppercase tracking-wider active:scale-95 transition-all border border-lime-100 dark:border-lime-900/30"
+                >
+                  Pay App
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </a>
               </div>
             </div>
-            <p className="text-[10px] text-zinc-400 mt-3 text-center max-w-[220px]">
-              Scan QR or tap above, then enter ₹{amount} in your UPI app
+            <p className="text-[10px] text-zinc-400 mt-2 text-center">
+              Scan QR or tap Pay App, then enter ₹{amount}
             </p>
           </div>
 
           {/* Screenshot Upload */}
           <div
             onClick={() => fileInputRef.current?.click()}
-            className={`cursor-pointer border-2 border-dashed rounded-[24px] p-6 flex flex-col items-center justify-center transition-all ${
+            className={`cursor-pointer border-2 border-dashed rounded-2xl px-4 py-3.5 flex items-center justify-center gap-3 transition-all ${
               screenshot
                 ? "border-lime-400 bg-lime-50 dark:bg-lime-900/10"
                 : "border-zinc-200 dark:border-zinc-800 hover:border-lime-400 hover:bg-zinc-50 dark:hover:bg-zinc-900"
@@ -179,27 +176,31 @@ export default function PaymentModal({
               onChange={handleFileChange}
             />
             {screenshot ? (
-              <div className="flex flex-col items-center">
-                <div className="w-12 h-12 bg-lime-100 rounded-full flex items-center justify-center mb-2">
-                  <Check className="w-6 h-6 text-lime-600" />
+              <>
+                <div className="w-8 h-8 bg-lime-100 rounded-full flex items-center justify-center shrink-0">
+                  <Check className="w-4 h-4 text-lime-600" />
                 </div>
-                <p className="text-xs font-black text-lime-700 dark:text-lime-400">
-                  Screenshot Attached
-                </p>
-                <p className="text-[10px] font-bold text-zinc-400 mt-1">
-                  Click to change
-                </p>
-              </div>
+                <div className="text-left">
+                  <p className="text-xs font-black text-lime-700 dark:text-lime-400">
+                    Screenshot Attached
+                  </p>
+                  <p className="text-[10px] font-bold text-zinc-400">
+                    Tap to change
+                  </p>
+                </div>
+              </>
             ) : (
-              <div className="flex flex-col items-center text-center">
-                <Upload className="w-8 h-8 text-zinc-300 mb-2" />
-                <p className="text-xs font-bold text-zinc-500 dark:text-zinc-400">
-                  Upload Payment Screenshot
-                </p>
-                <p className="text-[9px] font-bold text-zinc-300 mt-1 uppercase tracking-wider">
-                  Required for Confirmation
-                </p>
-              </div>
+              <>
+                <Upload className="w-5 h-5 text-zinc-400 shrink-0" />
+                <div className="text-left">
+                  <p className="text-xs font-bold text-zinc-600 dark:text-zinc-300">
+                    Upload Payment Screenshot
+                  </p>
+                  <p className="text-[9px] font-bold text-zinc-400 uppercase tracking-wider">
+                    Required for confirmation
+                  </p>
+                </div>
+              </>
             )}
           </div>
 
@@ -207,10 +208,10 @@ export default function PaymentModal({
           <button
             onClick={handleConfirm}
             disabled={loading || !screenshot}
-            className="w-full bg-[#d9f99d] hover:bg-lime-300 disabled:opacity-50 disabled:cursor-not-allowed text-black font-black py-5 rounded-[24px] shadow-xl shadow-lime-400/20 active:scale-95 transition-all text-lg flex items-center justify-center gap-3"
+            className="w-full bg-[#d9f99d] hover:bg-lime-300 disabled:opacity-50 disabled:cursor-not-allowed text-black font-black py-3.5 rounded-2xl shadow-lg shadow-lime-400/20 active:scale-95 transition-all text-base flex items-center justify-center gap-2"
           >
             {loading ? (
-              <Loader2 className="w-6 h-6 animate-spin" />
+              <Loader2 className="w-5 h-5 animate-spin" />
             ) : (
               "Confirm Booking"
             )}
