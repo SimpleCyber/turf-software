@@ -3,23 +3,28 @@
 import { ChevronRight, Plus } from "lucide-react";
 import BookingGrid from "../BookingGrid";
 import { Booking } from "@/app/types";
+import { Court } from "@/types/firebase";
 
 type BookingViewProps = {
   selectedSport: string;
-  groundBookings: Record<string, Booking[]>;
+  courts: Court[];
+  allBookings: Booking[];
+  openHour?: number;
+  closeHour?: number;
   onBack: () => void;
   onOpenModal: () => void;
-  getGroundKey: (sport: string) => string;
   onBookingClick?: (booking: Booking) => void;
-  onSlotClick?: (hour: number, court?: 1 | 2) => void;
+  onSlotClick?: (hour: number, courtId: string) => void;
 };
 
 export default function BookingView({
   selectedSport,
-  groundBookings,
+  courts,
+  allBookings,
+  openHour = 0,
+  closeHour = 24,
   onBack,
   onOpenModal,
-  getGroundKey,
   onBookingClick,
   onSlotClick,
 }: BookingViewProps) {
@@ -28,19 +33,31 @@ export default function BookingView({
     day: "numeric",
     month: "short",
   });
-  const hours = Array.from({ length: 24 }, (_, i) => i);
+  const hours = Array.from(
+    { length: Math.max(1, closeHour - openHour) },
+    (_, i) => openHour + i,
+  );
   const now = new Date();
   const todayISO = `${now.getFullYear()}-${(now.getMonth() + 1).toString().padStart(2, "0")}-${now.getDate().toString().padStart(2, "0")}`;
-  const groundKey = getGroundKey(selectedSport);
-  const currentBookings = (groundBookings[groundKey] || []).filter(
-    (b) => b.date === todayISO,
-  );
-  const isBadminton = groundKey === "Badminton";
+
+  const gridStart = new Date();
+  gridStart.setHours(openHour, 0, 0, 0);
+  const gridEnd = new Date();
+  gridEnd.setHours(closeHour, 0, 0, 0);
+
+  const currentBookings = allBookings.filter((b) => {
+    if (b.startTimestamp && b.endTimestamp) {
+      return (
+        b.endTimestamp > gridStart.getTime() &&
+        b.startTimestamp < gridEnd.getTime()
+      );
+    }
+    return b.date === todayISO;
+  });
 
   return (
     <main className="max-w-md mx-auto pt-8 h-screen flex flex-col no-scrollbar">
       <div className="px-5 flex justify-between items-center mb-6">
-        {/* ... (header content) */}
         <div className="flex items-center gap-3">
           <button
             onClick={onBack}
@@ -53,9 +70,9 @@ export default function BookingView({
               {today}
             </h2>
             <p className="text-[10px] uppercase font-bold text-zinc-400 tracking-widest">
-              {groundKey === "Football"
-                ? "⚽ Football & Cricket Ground"
-                : "🏸 Badminton Court"}
+              {selectedSport === "Badminton"
+                ? `🏸 Badminton (${courts.length} ${courts.length === 1 ? "Court" : "Courts"})`
+                : `⚽ ${selectedSport} (${courts.length} ${courts.length === 1 ? "Ground" : "Grounds"})`}
             </p>
           </div>
         </div>
@@ -68,7 +85,7 @@ export default function BookingView({
       </div>
       <BookingGrid
         hours={hours}
-        isBadminton={isBadminton}
+        courts={courts}
         currentBookings={currentBookings}
         onBookingClick={onBookingClick}
         onSlotClick={onSlotClick}

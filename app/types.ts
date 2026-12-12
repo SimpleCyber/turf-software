@@ -8,7 +8,10 @@ export type Booking = {
   sport: string;
   startTime: number; // hour (0-23)
   endTime: number;
+  startTimestamp?: number;
+  endTimestamp?: number;
   amount?: number;
+  courtId?: string;
   court?: 1 | 2;
   date: string; // YYYY-MM-DD
   status?: string;

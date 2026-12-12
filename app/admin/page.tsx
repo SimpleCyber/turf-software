@@ -16,11 +16,14 @@ import {
   updateGlobalSettings,
 } from "@/services/settingsService";
 import ProfileView from "@/components/ProfileView";
-import AdminBottomNav from "@/components/admin/AdminBottomNav";
+import AdminBottomNav, { AdminView } from "@/components/admin/AdminBottomNav";
 import ReviewModal from "@/components/ReviewModal";
 import AdminCalendarView from "@/components/admin/AdminCalendarView";
 import AdminHomeView from "@/components/admin/AdminHomeView";
+import AdminGroundsManager from "@/components/admin/AdminGroundsManager";
 import { useBookings } from "@/hooks/useBookings";
+import { useCourts } from "@/hooks/useCourts";
+import { getCourtHourlyRate, getCourtsForSport } from "@/services/courtService";
 import BookingModal from "@/components/user/BookingModal";
 import { createBooking } from "@/services/bookingService";
 import { useAuth } from "@/contexts/AuthContext";
@@ -28,7 +31,7 @@ import { SPORT_TO_COURT_MAP } from "@/types/firebase";
 import { SportType } from "@/app/types";
 
 export default function AdminDashboard() {
-  const [view, setView] = useState<"home" | "calendar" | "profile">("home");
+  const [view, setView] = useState<AdminView>("home");
   const [selectedSport, setSelectedSport] = useState("Football");
   const [reviewingBooking, setReviewingBooking] = useState<any | null>(null);
   const [advancePayment, setAdvancePayment] = useState(70);
@@ -37,13 +40,15 @@ export default function AdminDashboard() {
   const [priceCricket, setPriceCricket] = useState(400);
   const [priceFootball, setPriceFootball] = useState(400);
   const [priceBadminton, setPriceBadminton] = useState(300);
+  const [openHour, setOpenHour] = useState(0);
+  const [closeHour, setCloseHour] = useState(24);
   const [isUpdatingSettings, setIsUpdatingSettings] = useState(false);
   const [showSaveSuccess, setShowSaveSuccess] = useState(false);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [newBookingStart, setNewBookingStart] = useState("");
   const [newBookingEnd, setNewBookingEnd] = useState("");
-  const [selectedCourt, setSelectedCourt] = useState<1 | 2>(1);
+  const [selectedCourtId, setSelectedCourtId] = useState("");
   const { user, userData } = useAuth();
 
   useEffect(() => {
@@ -54,10 +59,14 @@ export default function AdminDashboard() {
       setPriceCricket(settings.priceCricket || 400);
       setPriceFootball(settings.priceFootball || 400);
       setPriceBadminton(settings.priceBadminton || 300);
+      setOpenHour(settings.openHour ?? 0);
+      setCloseHour(settings.closeHour ?? 24);
     });
   }, []);
 
-  const { groundBookings } = useBookings(null);
+  const { groundBookings, allBookings } = useBookings(null);
+  const { courts } = useCourts();
+  const sportCourts = getCourtsForSport(courts, selectedSport);
 
   const handleUpdateSettings = async () => {
     setIsUpdatingSettings(true);
@@ -69,6 +78,8 @@ export default function AdminDashboard() {
         priceCricket: priceCricket,
         priceFootball: priceFootball,
         priceBadminton: priceBadminton,
+        openHour: openHour,
+        closeHour: closeHour,
       });
       console.log(`[AdminSettings] Settings updated successfully`);
       setShowSaveSuccess(true);
@@ -83,7 +94,7 @@ export default function AdminDashboard() {
   const getGroundKey = (s: string) =>
     s === "Cricket" || s === "Football" ? "Football" : "Badminton";
 
-  const handleSlotClick = (hour: number, court?: 1 | 2) => {
+  const handleSlotClick = (hour: number, courtId: string) => {
     const now = new Date();
     let startMinute = 0;
     if (hour === now.getHours() && now.getMinutes() > 0) {
@@ -91,13 +102,13 @@ export default function AdminDashboard() {
     }
 
     const startStr = `${hour.toString().padStart(2, "0")}:${startMinute.toString().padStart(2, "0")}`;
-    const endHour = (hour + 1) % 24;
-    const endMinute = hour === 23 ? 0 : startMinute;
+    const endHour = Math.min(closeHour, hour + 1);
+    const endMinute = endHour === closeHour ? 0 : startMinute;
     const endStr = `${endHour.toString().padStart(2, "0")}:${endMinute.toString().padStart(2, "0")}`;
 
     setNewBookingStart(startStr);
     setNewBookingEnd(endStr);
-    if (court) setSelectedCourt(court);
+    setSelectedCourtId(courtId);
     setIsModalOpen(true);
   };
 
@@ -124,12 +135,7 @@ export default function AdminDashboard() {
       endDate.setHours(endHourVal, endMinVal, 0, 0);
     }
 
-    const isBadminton = getGroundKey(selectedSport) === "Badminton";
-    const specificCourtId = isBadminton
-      ? selectedCourt === 1
-        ? "badminton_1"
-        : "badminton_2"
-      : undefined;
+    const specificCourtId = selectedCourtId || sportCourts[0]?.id;
 
     const { success, error } = await createBooking(
       user.uid,
@@ -205,6 +211,10 @@ export default function AdminDashboard() {
             setPriceFootball={setPriceFootball}
             priceBadminton={priceBadminton}
             setPriceBadminton={setPriceBadminton}
+            openHour={openHour}
+            setOpenHour={setOpenHour}
+            closeHour={closeHour}
+            setCloseHour={setCloseHour}
             handleUpdateSettings={handleUpdateSettings}
             isUpdatingSettings={isUpdatingSettings}
             showSaveSuccess={showSaveSuccess}
@@ -216,13 +226,17 @@ export default function AdminDashboard() {
             selectedSport={selectedSport}
             setSelectedSport={setSelectedSport}
             pendingCounts={pendingCounts}
-            groundBookings={groundBookings}
+            courts={sportCourts}
+            allBookings={allBookings}
             todayStr={todayStr}
+            openHour={openHour}
+            closeHour={closeHour}
             setReviewingBooking={setReviewingBooking}
             handleSlotClick={handleSlotClick}
-            getGroundKey={getGroundKey}
           />
         )}
+
+        {view === "courts" && <AdminGroundsManager courts={courts} />}
 
         {view === "profile" && <ProfileView />}
 
@@ -241,27 +255,38 @@ export default function AdminDashboard() {
           <BookingModal
             selectedSport={selectedSport}
             setSelectedSport={setSelectedSport}
-            isBadminton={getGroundKey(selectedSport) === "Badminton"}
-            selectedCourt={selectedCourt}
-            setSelectedCourt={setSelectedCourt}
+            courts={sportCourts}
+            selectedCourtId={selectedCourtId || sportCourts[0]?.id || ""}
+            setSelectedCourtId={setSelectedCourtId}
             newBookingStart={newBookingStart}
             setNewBookingStart={setNewBookingStart}
             newBookingEnd={newBookingEnd}
             setNewBookingEnd={setNewBookingEnd}
             onClose={() => setIsModalOpen(false)}
             onConfirm={handleInitiateBooking}
-            existingBookings={(
-              groundBookings[getGroundKey(selectedSport)] || []
-            ).filter((b) => b.date === todayStr)}
+            existingBookings={allBookings.filter((b) => {
+              if (b.startTimestamp && b.endTimestamp) {
+                const gStart = new Date();
+                gStart.setHours(openHour, 0, 0, 0);
+                const gEnd = new Date();
+                gEnd.setHours(closeHour, 0, 0, 0);
+                return (
+                  b.endTimestamp > gStart.getTime() &&
+                  b.startTimestamp < gEnd.getTime()
+                );
+              }
+              return b.date === todayStr;
+            })}
             reservationFee={advancePayment}
+            openHour={openHour}
+            closeHour={closeHour}
             isAdmin={true}
-            calculateAmount={(s, e, sp) => {
-              const hRate =
-                sp === "Badminton"
-                  ? priceBadminton
-                  : sp === "Cricket"
-                    ? priceCricket
-                    : priceFootball;
+            calculateAmount={(s, e, sp, court) => {
+              const hRate = getCourtHourlyRate(court, sp, {
+                cricket: priceCricket,
+                football: priceFootball,
+                badminton: priceBadminton,
+              });
               const startH =
                 parseInt(s.split(":")[0]) + parseInt(s.split(":")[1]) / 60;
               const rawEndH =

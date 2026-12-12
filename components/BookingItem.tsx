@@ -3,18 +3,30 @@ import LazyImage from "./LazyImage";
 
 interface BookingItemProps {
   booking: Booking;
-  isBadminton: boolean;
+  isBadminton?: boolean;
+  columnIndex?: number;
+  totalColumns?: number;
+  startHourOffset?: number;
   onBookingClick?: (booking: Booking) => void;
 }
 
 export default function BookingItem({
   booking,
   isBadminton,
+  columnIndex,
+  totalColumns,
+  startHourOffset = 0,
   onBookingClick,
 }: BookingItemProps) {
   const isPending = booking.status === "PAYMENT_SUBMITTED";
   const isConfirmed = booking.status === "CONFIRMED";
   const isAdminBooking = booking.isAdminBooking === true;
+
+  const cols = totalColumns ?? (isBadminton ? 2 : 1);
+  const colIdx =
+    columnIndex ?? (isBadminton ? (booking.court === 2 ? 1 : 0) : 0);
+  const leftPct = `${(colIdx / cols) * 100}%`;
+  const rightPct = `${((cols - 1 - colIdx) / cols) * 100}%`;
 
   return (
     <div
@@ -31,10 +43,10 @@ export default function BookingItem({
               : "bg-zinc-200 dark:bg-zinc-800 border-zinc-400 opacity-50"
       }`}
       style={{
-        top: `${booking.startTime * 80 + 16}px`,
+        top: `${(booking.startTime - startHourOffset) * 80 + 16}px`,
         height: `${(booking.endTime - booking.startTime) * 80 - 4}px`,
-        left: isBadminton ? (booking.court === 2 ? "50%" : "0%") : "0%",
-        right: isBadminton ? (booking.court === 1 ? "50%" : "0%") : "0%",
+        left: leftPct,
+        right: rightPct,
       }}
     >
       <div className="flex justify-between items-start">

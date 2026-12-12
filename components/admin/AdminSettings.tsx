@@ -1,6 +1,99 @@
 "use client";
 
+import { useState, useEffect, useRef } from "react";
 import { Loader2, Check, Save } from "lucide-react";
+
+function HourSelect({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  options: { value: number; label: string }[];
+  onChange: (val: number) => void;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(event.target as Node)
+      ) {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const selectedLabel =
+    options.find((o) => o.value === value)?.label ??
+    `${value.toString().padStart(2, "0")}:00`;
+
+  return (
+    <div className="relative" ref={dropdownRef}>
+      <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-100 dark:border-zinc-800">
+        <label className="text-[8px] font-black text-zinc-400 uppercase tracking-tighter block mb-1">
+          {label}
+        </label>
+        <button
+          type="button"
+          onClick={() => setIsOpen(!isOpen)}
+          className="w-full text-left font-black text-zinc-900 dark:text-white outline-none text-sm flex justify-between items-center transition-all active:scale-[0.98]"
+        >
+          <span>{selectedLabel}</span>
+          <svg
+            width="12"
+            height="8"
+            viewBox="0 0 12 8"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+            className={`text-zinc-400 transition-transform duration-300 ${isOpen ? "rotate-180" : ""}`}
+          >
+            <path
+              d="M1 1L6 6L11 1"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+      </div>
+
+      {isOpen && (
+        <div className="absolute top-full left-0 w-full mt-2 bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-2xl shadow-2xl z-[110] max-h-[220px] overflow-y-auto no-scrollbar animate-in fade-in zoom-in duration-200 origin-top p-1">
+          <div className="grid grid-cols-1 gap-1">
+            {options.map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => {
+                  onChange(opt.value);
+                  setIsOpen(false);
+                }}
+                className={`w-full py-3 px-4 rounded-xl text-sm font-bold transition-all text-left flex items-center justify-between ${
+                  value === opt.value
+                    ? "bg-lime-50 dark:bg-lime-900/20 text-lime-600"
+                    : "text-zinc-500 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                }`}
+              >
+                {opt.label}
+                {value === opt.value && (
+                  <div className="w-2 h-2 rounded-full bg-lime-500 shadow-sm shadow-lime-500/50" />
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 interface AdminSettingsProps {
   advancePayment: number;
@@ -15,6 +108,10 @@ interface AdminSettingsProps {
   setPriceFootball: (val: number) => void;
   priceBadminton: number;
   setPriceBadminton: (val: number) => void;
+  openHour: number;
+  setOpenHour: (val: number) => void;
+  closeHour: number;
+  setCloseHour: (val: number) => void;
   onUpdateSettings: () => void;
   isUpdatingSettings: boolean;
   showSaveSuccess: boolean;
@@ -33,6 +130,10 @@ export default function AdminSettings({
   setPriceFootball,
   priceBadminton,
   setPriceBadminton,
+  openHour,
+  setOpenHour,
+  closeHour,
+  setCloseHour,
   onUpdateSettings,
   isUpdatingSettings,
   showSaveSuccess,
@@ -124,6 +225,49 @@ export default function AdminSettings({
                   className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-xs sm:text-sm"
                 />
               </div>
+            </div>
+          </div>
+
+          {/* Operating Hours Section */}
+          <div className="pt-2">
+            <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-4">
+              Operating Hours (1h intervals • Displayed on Booking Grid)
+            </p>
+            <div className="grid grid-cols-2 gap-3">
+              <HourSelect
+                label="Opening Time"
+                value={openHour}
+                options={Array.from({ length: 24 }, (_, h) => ({
+                  value: h,
+                  label: `${h.toString().padStart(2, "0")}:00`,
+                }))}
+                onChange={(val) => {
+                  setOpenHour(val);
+                  if (closeHour < val + 1) {
+                    setCloseHour(Math.min(24, val + 1));
+                  }
+                }}
+              />
+              <HourSelect
+                label="Closing Time"
+                value={closeHour}
+                options={Array.from(
+                  { length: Math.min(openHour + 24, 30) - openHour },
+                  (_, i) => {
+                    const h = openHour + i + 1;
+                    return {
+                      value: h,
+                      label:
+                        h === 24
+                          ? "00:00 (Midnight)"
+                          : h > 24
+                            ? `${(h - 24).toString().padStart(2, "0")}:00 (Next Day)`
+                            : `${h.toString().padStart(2, "0")}:00`,
+                    };
+                  },
+                )}
+                onChange={(val) => setCloseHour(val)}
+              />
             </div>
           </div>
 

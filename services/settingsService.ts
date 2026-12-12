@@ -8,6 +8,8 @@ export interface GlobalSettings {
   priceCricket: number;
   priceFootball: number;
   priceBadminton: number;
+  openHour?: number;
+  closeHour?: number;
 }
 
 const SETTINGS_DOC_ID = "global";
@@ -28,6 +30,8 @@ export async function getGlobalSettings(): Promise<GlobalSettings> {
         priceCricket: 400,
         priceFootball: 400,
         priceBadminton: 300,
+        openHour: 0,
+        closeHour: 24,
       };
       await setDoc(docRef, defaultSettings);
       return defaultSettings;
@@ -41,6 +45,8 @@ export async function getGlobalSettings(): Promise<GlobalSettings> {
       priceCricket: 400,
       priceFootball: 400,
       priceBadminton: 300,
+      openHour: 0,
+      closeHour: 24,
     };
   }
 }

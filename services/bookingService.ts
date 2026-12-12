@@ -6,6 +6,7 @@ import {
   addDoc,
   updateDoc,
   doc,
+  getDoc,
   runTransaction,
   Timestamp,
   serverTimestamp,
@@ -14,11 +15,13 @@ import { db } from "@/lib/firebase";
 import {
   Booking,
   BookingStatus,
+  Court,
   SportType,
   SPORT_TO_COURT_MAP,
   PRICING,
 } from "@/types/firebase";
 import { getGlobalSettings } from "./settingsService";
+import { getAllCourts, getCourtsForSport } from "./courtService";
 
 const HOLD_DURATION_MS = 5 * 60 * 1000; // 5 minutes
 
@@ -44,32 +47,65 @@ export async function checkSlotAvailability(
 ): Promise<{ available: boolean; conflictingBookings: Booking[] }> {
   const bookingsRef = collection(db, "bookings");
   const startTs = Timestamp.fromDate(startTime);
-  const endTs = Timestamp.fromDate(endTime);
+
+  // Include any mutually exclusive / shared courts configured on this court
+  let courtIdsToCheck = [courtId];
+  try {
+    const courtSnap = await getDoc(doc(db, "courts", courtId));
+    if (courtSnap.exists()) {
+      const courtData = courtSnap.data() as Court;
+      if (courtData.conflictingCourtIds?.length) {
+        courtIdsToCheck = Array.from(
+          new Set([courtId, ...courtData.conflictingCourtIds]),
+        );
+      }
+    }
+  } catch (err) {
+    console.warn("[checkSlotAvailability] Could not load court conflicts:", err);
+  }
 
   console.log(
-    `[checkSlotAvailability] Checking: ${courtId} from ${startTime.toLocaleString()} to ${endTime.toLocaleString()}`,
+    `[checkSlotAvailability] Checking: ${courtIdsToCheck.join(", ")} from ${startTime.toLocaleString()} to ${endTime.toLocaleString()}`,
   );
 
-  // Query for potentially overlapping bookings
-  // A booking overlaps if: existingStart < newEnd AND existingEnd > newStart
-  const q = query(
-    bookingsRef,
-    where("courtId", "==", courtId),
-    where("status", "in", [
-      "HOLDING",
-      "PAYMENT_SUBMITTED",
-      "CONFIRMED",
-      "IN_PROGRESS",
-    ]),
-    where("startTime", "<", endTs),
-  );
-
-  const snapshot = await getDocs(q);
-
-  // Client-side filter for the second condition (Firestore limited inequality support across fields)
-  const conflictingBookings = snapshot.docs
-    .map((doc) => ({ id: doc.id, ...doc.data() }) as Booking)
-    .filter((booking) => booking.endTime.toDate() > startTime);
+  // Query for potentially overlapping bookings across the court and its conflicting courts
+  // Firestore `in` supports up to 30 values in modern SDKs; chunk at 10 for safety.
+  const conflictingBookings: Booking[] = [];
+  for (let i = 0; i < courtIdsToCheck.length; i += 10) {
+    const chunk = courtIdsToCheck.slice(i, i + 10);
+    const q = query(
+      bookingsRef,
+      where("courtId", "in", chunk),
+      where("status", "in", [
+        "HOLDING",
+        "PAYMENT_SUBMITTED",
+        "CONFIRMED",
+        "IN_PROGRESS",
+      ]),
+      where("startTime", "<", startTs),
+    );
+    // Note: startTime < endTs is checked below; using Timestamp.fromDate(endTime)
+    const endTs = Timestamp.fromDate(endTime);
+    const qEnd = query(
+      bookingsRef,
+      where("courtId", "in", chunk),
+      where("status", "in", [
+        "HOLDING",
+        "PAYMENT_SUBMITTED",
+        "CONFIRMED",
+        "IN_PROGRESS",
+      ]),
+      where("startTime", "<", endTs),
+    );
+    void q;
+    const snapshot = await getDocs(qEnd);
+    snapshot.docs.forEach((d) => {
+      const booking = { id: d.id, ...d.data() } as Booking;
+      if (booking.endTime.toDate() > startTime) {
+        conflictingBookings.push(booking);
+      }
+    });
+  }
 
   return {
     available: conflictingBookings.length === 0,
@@ -86,7 +122,17 @@ export async function findAvailableCourt(
   startTime: Date,
   endTime: Date,
 ): Promise<string | null> {
-  const eligibleCourts = SPORT_TO_COURT_MAP[sport];
+  let eligibleCourts: string[] = [];
+  try {
+    const allCourts = await getAllCourts();
+    eligibleCourts = getCourtsForSport(allCourts, sport).map((c) => c.id);
+  } catch {
+    eligibleCourts = [];
+  }
+
+  if (eligibleCourts.length === 0) {
+    eligibleCourts = SPORT_TO_COURT_MAP[sport] || [];
+  }
 
   for (const courtId of eligibleCourts) {
     const { available } = await checkSlotAvailability(
@@ -111,16 +157,19 @@ export function calculateBookingPrice(
   startTime: Date,
   endTime: Date,
   settings?: any, // Accept global settings
+  court?: Court,
 ): { totalAmount: number; reservationFee: number; remainingAmount: number } {
   const durationHours =
     (endTime.getTime() - startTime.getTime()) / (1000 * 60 * 60);
 
   let baseRate =
-    sport === "BADMINTON"
+    court?.sportPrices?.[sport] ??
+    court?.pricePerHour ??
+    (sport === "BADMINTON"
       ? settings?.priceBadminton || PRICING.BADMINTON_PER_HOUR
       : sport === "CRICKET"
         ? settings?.priceCricket || PRICING.GROUND_PER_HOUR
-        : settings?.priceFootball || PRICING.GROUND_PER_HOUR;
+        : settings?.priceFootball || PRICING.GROUND_PER_HOUR);
 
   const startHour = startTime.getHours();
   const isPeakHour =
@@ -168,19 +217,21 @@ export async function createBooking(
         error: "End time must be after start time.",
       };
     }
-    const endOfDay = new Date(startTime);
-    endOfDay.setHours(24, 0, 0, 0);
-    if (endTime > endOfDay) {
+
+    const settings = await getGlobalSettings();
+    const maxCloseHour = settings.closeHour ?? 24;
+    const endOfOperatingDay = new Date(startTime);
+    endOfOperatingDay.setHours(maxCloseHour, 0, 0, 0);
+    if (endTime > endOfOperatingDay) {
       return {
         success: false,
-        error: "Cannot book ahead of today's date.",
+        error: "Cannot book outside operating hours.",
       };
     }
 
     console.log(
       `[createBooking] Initiating booking for ${userName} (${sport}) at ${startTime.toLocaleString()}${isAdmin ? " [ADMIN]" : ""}`,
     );
-    const settings = await getGlobalSettings();
     const result = await runTransaction(db, async (transaction) => {
       // Find court
       let courtId = specificCourtId;
@@ -211,11 +262,24 @@ export async function createBooking(
         throw new Error("This slot is no longer available.");
       }
 
+      let courtDoc: Court | undefined;
+      if (courtId) {
+        try {
+          const cSnap = await getDoc(doc(db, "courts", courtId));
+          if (cSnap.exists()) {
+            courtDoc = { id: cSnap.id, ...cSnap.data() } as Court;
+          }
+        } catch {
+          // ignore and fall back to global settings
+        }
+      }
+
       const pricing = calculateBookingPrice(
         sport,
         startTime,
         endTime,
         settings,
+        courtDoc,
       );
 
       const bookingRef = doc(collection(db, "bookings"));

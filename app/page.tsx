@@ -20,6 +20,8 @@ import {
   getAdminRequestMessage,
 } from "@/lib/whatsappUtils";
 import { useBookings } from "@/hooks/useBookings";
+import { useCourts } from "@/hooks/useCourts";
+import { getCourtHourlyRate, getCourtsForSport } from "@/services/courtService";
 import PaymentModal from "@/components/user/PaymentModal";
 import ReviewModal from "@/components/ReviewModal";
 
@@ -38,7 +40,7 @@ export default function Home() {
     "home",
   );
   const [selectedSport, setSelectedSport] = useState("Football");
-  const [selectedCourt, setSelectedCourt] = useState<1 | 2>(1);
+  const [selectedCourtId, setSelectedCourtId] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const getNextHourTimes = () => {
@@ -60,7 +62,9 @@ export default function Home() {
     setNewBookingEnd(end);
   }, []);
 
-  const { groundBookings } = useBookings(user);
+  const { groundBookings, allBookings } = useBookings(user);
+  const { courts } = useCourts();
+  const sportCourts = getCourtsForSport(courts, selectedSport);
 
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [pendingBookingData, setPendingBookingData] = useState<{
@@ -75,6 +79,8 @@ export default function Home() {
   const [priceCricket, setPriceCricket] = useState(400);
   const [priceFootball, setPriceFootball] = useState(400);
   const [priceBadminton, setPriceBadminton] = useState(300);
+  const [openHour, setOpenHour] = useState(0);
+  const [closeHour, setCloseHour] = useState(24);
   const [reviewingBooking, setReviewingBooking] = useState<any | null>(null);
 
   useEffect(() => {
@@ -85,6 +91,8 @@ export default function Home() {
       setPriceCricket(settings.priceCricket || 400);
       setPriceFootball(settings.priceFootball || 400);
       setPriceBadminton(settings.priceBadminton || 300);
+      setOpenHour(settings.openHour ?? 0);
+      setCloseHour(settings.closeHour ?? 24);
     });
   }, []);
 
@@ -126,12 +134,7 @@ export default function Home() {
       throw new Error("End time must be after start time");
     }
 
-    const isBadminton = getGroundKey(selectedSport) === "Badminton";
-    const specificCourtId = isBadminton
-      ? selectedCourt === 1
-        ? "badminton_1"
-        : "badminton_2"
-      : undefined;
+    const specificCourtId = selectedCourtId || sportCourts[0]?.id;
 
     // Store booking data and open payment modal
     setPendingBookingData({
@@ -216,7 +219,7 @@ export default function Home() {
     }
   };
 
-  const handleSlotClick = (hour: number, court?: 1 | 2) => {
+  const handleSlotClick = (hour: number, courtId: string) => {
     if (!user) {
       setView("profile");
       return;
@@ -229,13 +232,13 @@ export default function Home() {
     }
 
     const startStr = `${hour.toString().padStart(2, "0")}:${startMinute.toString().padStart(2, "0")}`;
-    const endHour = (hour + 1) % 24;
-    const endMinute = hour === 23 ? 0 : startMinute;
+    const endHour = Math.min(closeHour, hour + 1);
+    const endMinute = endHour === closeHour ? 0 : startMinute;
     const endStr = `${endHour.toString().padStart(2, "0")}:${endMinute.toString().padStart(2, "0")}`;
 
     setNewBookingStart(startStr);
     setNewBookingEnd(endStr);
-    if (court) setSelectedCourt(court);
+    setSelectedCourtId(courtId);
     setIsModalOpen(true);
   };
 
@@ -266,7 +269,10 @@ export default function Home() {
       {view === "booking" && (
         <BookingView
           selectedSport={selectedSport}
-          groundBookings={groundBookings}
+          courts={sportCourts}
+          allBookings={allBookings}
+          openHour={openHour}
+          closeHour={closeHour}
           onBack={() => setView("home")}
           onOpenModal={() => {
             if (!user) {
@@ -275,10 +281,10 @@ export default function Home() {
               const { start, end } = getNextHourTimes();
               setNewBookingStart(start);
               setNewBookingEnd(end);
+              setSelectedCourtId(sportCourts[0]?.id || "");
               setIsModalOpen(true);
             }
           }}
-          getGroundKey={getGroundKey}
           onBookingClick={(booking) => {
             if (booking.userId === user?.uid) {
               setReviewingBooking(booking);
@@ -322,30 +328,39 @@ export default function Home() {
         <BookingModal
           selectedSport={selectedSport}
           setSelectedSport={setSelectedSport}
-          isBadminton={getGroundKey(selectedSport) === "Badminton"}
-          selectedCourt={selectedCourt}
-          setSelectedCourt={setSelectedCourt}
+          courts={sportCourts}
+          selectedCourtId={selectedCourtId || sportCourts[0]?.id || ""}
+          setSelectedCourtId={setSelectedCourtId}
           newBookingStart={newBookingStart}
           setNewBookingStart={setNewBookingStart}
           newBookingEnd={newBookingEnd}
           setNewBookingEnd={setNewBookingEnd}
           onClose={() => setIsModalOpen(false)}
           onConfirm={handleInitiateBooking}
-          existingBookings={(
-            groundBookings[getGroundKey(selectedSport)] || []
-          ).filter((b) => {
+          existingBookings={allBookings.filter((b) => {
+            if (b.startTimestamp && b.endTimestamp) {
+              const gStart = new Date();
+              gStart.setHours(openHour, 0, 0, 0);
+              const gEnd = new Date();
+              gEnd.setHours(closeHour, 0, 0, 0);
+              return (
+                b.endTimestamp > gStart.getTime() &&
+                b.startTimestamp < gEnd.getTime()
+              );
+            }
             const now = new Date();
             const todayISO = `${now.getFullYear()}-${(now.getMonth() + 1).toString().padStart(2, "0")}-${now.getDate().toString().padStart(2, "0")}`;
             return b.date === todayISO;
           })}
           reservationFee={advancePayment}
-          calculateAmount={(s, e, sp) => {
-            const hRate =
-              sp === "Badminton"
-                ? priceBadminton
-                : sp === "Cricket"
-                  ? priceCricket
-                  : priceFootball;
+          openHour={openHour}
+          closeHour={closeHour}
+          calculateAmount={(s, e, sp, court) => {
+            const hRate = getCourtHourlyRate(court, sp, {
+              cricket: priceCricket,
+              football: priceFootball,
+              badminton: priceBadminton,
+            });
             const startH =
               parseInt(s.split(":")[0]) + parseInt(s.split(":")[1]) / 60;
             const rawEndH =

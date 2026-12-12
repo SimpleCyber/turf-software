@@ -1,11 +1,12 @@
 import AdminHeader from "@/components/admin/AdminHeader";
 import AdminCollectionStats from "@/components/admin/AdminCollectionStats";
 import AdminSettings from "@/components/admin/AdminSettings";
+import { AdminView } from "@/components/admin/AdminBottomNav";
 
 interface AdminHomeViewProps {
   pendingCounts: { football: number; badminton: number };
   setSelectedSport: (sport: string) => void;
-  setView: (view: "home" | "calendar" | "profile") => void;
+  setView: (view: AdminView) => void;
   stats: any;
   advancePayment: number;
   setAdvancePayment: (val: number) => void;
@@ -19,6 +20,10 @@ interface AdminHomeViewProps {
   setPriceFootball: (val: number) => void;
   priceBadminton: number;
   setPriceBadminton: (val: number) => void;
+  openHour: number;
+  setOpenHour: (val: number) => void;
+  closeHour: number;
+  setCloseHour: (val: number) => void;
   handleUpdateSettings: () => Promise<void>;
   isUpdatingSettings: boolean;
   showSaveSuccess: boolean;
@@ -41,6 +46,10 @@ export default function AdminHomeView({
   setPriceFootball,
   priceBadminton,
   setPriceBadminton,
+  openHour,
+  setOpenHour,
+  closeHour,
+  setCloseHour,
   handleUpdateSettings,
   isUpdatingSettings,
   showSaveSuccess,
@@ -70,6 +79,10 @@ export default function AdminHomeView({
         setPriceFootball={setPriceFootball}
         priceBadminton={priceBadminton}
         setPriceBadminton={setPriceBadminton}
+        openHour={openHour}
+        setOpenHour={setOpenHour}
+        closeHour={closeHour}
+        setCloseHour={setCloseHour}
         onUpdateSettings={handleUpdateSettings}
         isUpdatingSettings={isUpdatingSettings}
         showSaveSuccess={showSaveSuccess}

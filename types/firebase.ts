@@ -67,7 +67,10 @@ export interface Court {
   allowedSports: SportType[];
   isActive: boolean;
   pricePerHour: number;
+  sportPrices?: Partial<Record<SportType, number>>;
   peakHourPrice?: number;
+  conflictingCourtIds?: string[];
+  displayOrder?: number;
   createdAt: Timestamp;
 }
 

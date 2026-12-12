@@ -16,6 +16,7 @@ export function useBookings(user: any) {
   const [groundBookings, setGroundBookings] = useState<Record<string, any[]>>(
     {},
   );
+  const [allBookings, setAllBookings] = useState<any[]>([]);
   const [userCache, setUserCache] = useState<Record<string, string>>({});
   const userCacheRef = useRef<Record<string, string>>({});
 
@@ -70,11 +71,20 @@ export function useBookings(user: any) {
           courtNumber = 2;
         else if (data.court === 1 || data.court === 2) courtNumber = data.court;
 
+        const startTs = data.startTime?.toDate
+          ? data.startTime.toDate().getTime()
+          : undefined;
+        const endTs = data.endTime?.toDate
+          ? data.endTime.toDate().getTime()
+          : undefined;
+
         const booking = {
           id: doc.id,
           ...data,
           startTime: startHour,
           endTime: endHour,
+          startTimestamp: startTs,
+          endTimestamp: endTs,
           amount: data.totalAmount || data.amount,
           court: courtNumber,
         };
@@ -114,10 +124,12 @@ export function useBookings(user: any) {
         setUserCache(currentCache);
       }
 
+      const allList: any[] = [];
       tempBookings.forEach((booking) => {
         if (booking.userId && currentCache[booking.userId]) {
           booking.userPhotoURL = currentCache[booking.userId];
         }
+        allList.push(booking);
         const sportUpper = booking.sport?.toUpperCase() || "";
         let groundKey = "";
         if (sportUpper === "FOOTBALL" || sportUpper === "CRICKET")
@@ -131,9 +143,10 @@ export function useBookings(user: any) {
         }
       });
       setGroundBookings(bookingsByGround);
+      setAllBookings(allList);
     });
     return () => unsubscribe();
   }, [user]);
 
-  return { groundBookings, userCache };
+  return { groundBookings, allBookings, userCache };
 }

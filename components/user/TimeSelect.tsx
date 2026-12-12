@@ -5,6 +5,8 @@ interface TimeSelectProps {
   value: string;
   onChange: (v: string) => void;
   allowMidnight?: boolean;
+  minHour?: number;
+  maxHour?: number;
 }
 
 export default function TimeSelect({
@@ -12,17 +14,31 @@ export default function TimeSelect({
   value,
   onChange,
   allowMidnight = false,
+  minHour = 0,
+  maxHour = 24,
 }: TimeSelectProps) {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  const times = Array.from({ length: 24 * 4 }, (_, i) => {
-    const h = Math.floor(i / 4)
+  const times: string[] = [];
+  for (let q = minHour * 4; q <= maxHour * 4; q++) {
+    if (!allowMidnight && q === maxHour * 4) continue;
+    const h = Math.floor(q / 4)
       .toString()
       .padStart(2, "0");
-    const m = ((i % 4) * 15).toString().padStart(2, "0");
-    return `${h}:${m}`;
-  });
+    const m = ((q % 4) * 15).toString().padStart(2, "0");
+    times.push(`${h}:${m}`);
+  }
+
+  const formatTimeLabel = (t: string) => {
+    if (!t) return "";
+    const [h, m] = t.split(":").map(Number);
+    if (h === 24 && m === 0) return "00:00 (Midnight)";
+    if (h >= 24) {
+      return `${(h - 24).toString().padStart(2, "0")}:${m.toString().padStart(2, "0")} (Next Day)`;
+    }
+    return t;
+  };
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -38,8 +54,8 @@ export default function TimeSelect({
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
 
   const isTimePast = (timeStr: string) => {
-    if (allowMidnight && timeStr === "00:00") return false;
     const [h, m] = timeStr.split(":").map(Number);
+    if (allowMidnight && maxHour === 24 && h === 0 && m === 0) return false;
     return h * 60 + m < nowMinutes;
   };
 
@@ -50,8 +66,8 @@ export default function TimeSelect({
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
 
   const isTimePast = (timeStr: string) => {
-    if (allowMidnight && timeStr === "00:00") return false;
     const [h, m] = timeStr.split(":").map(Number);
+    if (allowMidnight && maxHour === 24 && h === 0 && m === 0) return false;
     return h * 60 + m < nowMinutes;
   };
 
@@ -65,7 +81,7 @@ export default function TimeSelect({
         onClick={() => setIsOpen(!isOpen)}
         className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-2xl py-4 px-6 text-lg font-black outline-none focus:ring-2 focus:ring-lime-400 shadow-inner text-zinc-900 dark:text-white flex justify-between items-center transition-all active:scale-[0.98]"
       >
-        <span>{value}</span>
+        <span>{formatTimeLabel(value)}</span>
         <svg
           width="12"
           height="8"
@@ -107,7 +123,7 @@ export default function TimeSelect({
                         : "text-zinc-500 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800"
                   }`}
                 >
-                  {t}
+                  {formatTimeLabel(t)}
                   {value === t && !past && (
                     <div className="w-2 h-2 rounded-full bg-lime-500 shadow-sm shadow-lime-500/50" />
                   )}
