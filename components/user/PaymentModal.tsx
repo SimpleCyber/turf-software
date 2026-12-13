@@ -77,7 +77,7 @@ export default function PaymentModal({
 
   return (
     <div className="fixed inset-0 bg-black/70 backdrop-blur-md z-[110] flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="bg-white dark:bg-zinc-950 w-full max-w-sm rounded-t-[28px] sm:rounded-[28px] p-5 sm:p-6 shadow-2xl animate-in slide-in-from-bottom duration-300 relative max-h-[90vh] overflow-y-auto no-scrollbar">
+      <div className="bg-white dark:bg-zinc-950 w-full max-w-md rounded-t-[28px] sm:rounded-[28px] p-5 sm:p-6 shadow-2xl animate-in slide-in-from-bottom duration-300 relative max-h-[92vh] overflow-y-auto no-scrollbar">
         <div className="w-10 h-1 bg-zinc-200 dark:bg-zinc-800 rounded-full mx-auto mb-3 sm:hidden" />
 
         {/* Header */}
@@ -116,12 +116,12 @@ export default function PaymentModal({
           </div>
 
           {/* QR Code & UPI Section */}
-          <div className="flex flex-col items-center bg-zinc-50 dark:bg-zinc-900/40 p-3.5 rounded-2xl border border-zinc-100 dark:border-zinc-800">
-            <div className="bg-white p-1.5 rounded-xl shadow-sm border border-zinc-100 mb-2.5">
+          <div className="flex flex-col items-center bg-zinc-50 dark:bg-zinc-900/40 p-4 rounded-2xl border border-zinc-100 dark:border-zinc-800">
+            <div className="bg-white p-2.5 rounded-2xl shadow-sm border border-zinc-100 mb-3">
               <img
                 src={qrImageUrl || qrCodeUrl}
                 alt="Payment QR Code"
-                className="w-28 h-28 rounded-lg object-contain"
+                className="w-52 h-52 sm:w-56 sm:h-56 rounded-xl object-contain"
               />
             </div>
 
