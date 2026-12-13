@@ -9,6 +9,7 @@ type PaymentModalProps = {
   sport: string;
   userPhone: string;
   upiId: string;
+  qrImageUrl?: string;
   onClose: () => void;
   onConfirm: (screenshotBase64: string) => Promise<void>;
 };
@@ -18,6 +19,7 @@ export default function PaymentModal({
   sport,
   userPhone,
   upiId,
+  qrImageUrl,
   onClose,
   onConfirm,
 }: PaymentModalProps) {
@@ -117,9 +119,9 @@ export default function PaymentModal({
           <div className="flex flex-col items-center bg-zinc-50 dark:bg-zinc-900/40 p-3.5 rounded-2xl border border-zinc-100 dark:border-zinc-800">
             <div className="bg-white p-1.5 rounded-xl shadow-sm border border-zinc-100 mb-2.5">
               <img
-                src={qrCodeUrl}
+                src={qrImageUrl || qrCodeUrl}
                 alt="Payment QR Code"
-                className="w-28 h-28 rounded-lg"
+                className="w-28 h-28 rounded-lg object-contain"
               />
             </div>
 
@@ -145,6 +147,7 @@ export default function PaymentModal({
                     <Copy className="w-3.5 h-3.5" />
                   )}
                 </button>
+                {/* Disabled for now: raw upi://pay web intents are blocked by GPay/PhonePe without a signed merchant gateway
                 <a
                   href={upiLink}
                   className="flex items-center gap-1 px-2.5 py-2 bg-lime-50 dark:bg-lime-900/20 text-lime-600 dark:text-lime-400 rounded-lg text-[9px] font-black uppercase tracking-wider active:scale-95 transition-all border border-lime-100 dark:border-lime-900/30"
@@ -152,10 +155,11 @@ export default function PaymentModal({
                   Pay App
                   <ChevronRight className="w-3.5 h-3.5" />
                 </a>
+                */}
               </div>
             </div>
             <p className="text-[10px] text-zinc-400 mt-2 text-center">
-              Scan QR or tap Pay App, then enter ₹{amount}
+              Scan QR or copy UPI ID, then pay ₹{amount} in your UPI app
             </p>
           </div>
 

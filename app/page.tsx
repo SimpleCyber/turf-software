@@ -88,6 +88,7 @@ export default function Home() {
   const [priceBadminton, setPriceBadminton] = useState(300);
   const [openHour, setOpenHour] = useState(0);
   const [closeHour, setCloseHour] = useState(24);
+  const [qrImageUrl, setQrImageUrl] = useState("");
   const [reviewingBooking, setReviewingBooking] = useState<any | null>(null);
 
   useEffect(() => {
@@ -100,6 +101,7 @@ export default function Home() {
       setPriceBadminton(settings.priceBadminton || 300);
       setOpenHour(settings.openHour ?? 0);
       setCloseHour(Math.min(24, settings.closeHour ?? 24));
+      setQrImageUrl(settings.qrImageUrl || "");
     });
   }, []);
 
@@ -396,6 +398,7 @@ export default function Home() {
           sport={pendingBookingData.sport}
           userPhone={userData?.phone || user?.phoneNumber || ""}
           upiId={upiId}
+          qrImageUrl={qrImageUrl}
           onClose={() => setIsPaymentModalOpen(false)}
           onConfirm={handleConfirmPayment}
         />

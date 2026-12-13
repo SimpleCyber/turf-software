@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { Loader2, Check, Save } from "lucide-react";
+import { Loader2, Check, Save, Upload, Trash2, QrCode } from "lucide-react";
 import NumericInput from "@/components/NumericInput";
+import { processImageForUpload } from "@/lib/imageUtils";
 
 function HourSelect({
   label,
@@ -113,6 +114,8 @@ interface AdminSettingsProps {
   setOpenHour: (val: number) => void;
   closeHour: number;
   setCloseHour: (val: number) => void;
+  qrImageUrl: string;
+  setQrImageUrl: (val: string) => void;
   availableSports?: string[];
   onUpdateSettings: () => void;
   isUpdatingSettings: boolean;
@@ -136,11 +139,41 @@ export default function AdminSettings({
   setOpenHour,
   closeHour,
   setCloseHour,
+  qrImageUrl,
+  setQrImageUrl,
   availableSports = ["FOOTBALL", "CRICKET", "BADMINTON"],
   onUpdateSettings,
   isUpdatingSettings,
   showSaveSuccess,
 }: AdminSettingsProps) {
+  const qrInputRef = useRef<HTMLInputElement>(null);
+  const [uploadingQr, setUploadingQr] = useState(false);
+
+  const handleQrFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingQr(true);
+    try {
+      const base64 = await processImageForUpload(file);
+      let finalUrl = base64;
+      try {
+        const res = await fetch("/api/upload", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ image: base64 }),
+        });
+        const data = await res.json();
+        if (data.url) finalUrl = data.url;
+      } catch {
+        // fallback to base64 if upload route fails
+      }
+      setQrImageUrl(finalUrl);
+    } catch (err) {
+      console.error("Failed to process QR image:", err);
+    } finally {
+      setUploadingQr(false);
+    }
+  };
   return (
     <main className="flex-1 overflow-y-auto no-scrollbar pt-12 pb-8 px-5">
       <div className="mb-6">
@@ -190,6 +223,70 @@ export default function AdminSettings({
                 placeholder="9XXXXXXXXX"
                 className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-sm"
               />
+            </div>
+          </div>
+
+          {/* Custom Payment QR Upload */}
+          <div className="pt-2">
+            <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-3">
+              Payment QR Code (Optional — overrides auto-generated QR)
+            </p>
+            <input
+              type="file"
+              ref={qrInputRef}
+              accept="image/*"
+              className="hidden"
+              onChange={handleQrFileChange}
+            />
+            <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl p-4 border border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3 min-w-0">
+                {qrImageUrl ? (
+                  <img
+                    src={qrImageUrl}
+                    alt="Uploaded Payment QR"
+                    className="w-14 h-14 rounded-xl object-contain bg-white p-1 border border-zinc-200 dark:border-zinc-700 shrink-0"
+                  />
+                ) : (
+                  <div className="w-14 h-14 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center shrink-0">
+                    <QrCode className="w-6 h-6 text-zinc-400" />
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <p className="text-xs font-black text-zinc-900 dark:text-white truncate">
+                    {qrImageUrl ? "Custom QR Uploaded" : "No Custom QR"}
+                  </p>
+                  <p className="text-[10px] font-bold text-zinc-400">
+                    {qrImageUrl
+                      ? "Shown to users during payment"
+                      : "Upload your GPay / PhonePe / Paytm QR"}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={uploadingQr}
+                  onClick={() => qrInputRef.current?.click()}
+                  className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-xs font-black text-zinc-700 dark:text-zinc-200 flex items-center gap-1.5 active:scale-95 transition-all disabled:opacity-50"
+                >
+                  {uploadingQr ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Upload className="w-3.5 h-3.5" />
+                  )}
+                  {qrImageUrl ? "Change" : "Upload"}
+                </button>
+                {qrImageUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setQrImageUrl("")}
+                    title="Remove custom QR"
+                    className="p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 active:scale-95 transition-all"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 

@@ -10,6 +10,7 @@ export interface GlobalSettings {
   priceBadminton: number;
   openHour?: number;
   closeHour?: number;
+  qrImageUrl?: string;
 }
 
 const SETTINGS_DOC_ID = "global";

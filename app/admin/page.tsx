@@ -53,6 +53,7 @@ export default function AdminDashboard() {
   const [priceBadminton, setPriceBadminton] = useState(300);
   const [openHour, setOpenHour] = useState(0);
   const [closeHour, setCloseHour] = useState(24);
+  const [qrImageUrl, setQrImageUrl] = useState("");
   const [isUpdatingSettings, setIsUpdatingSettings] = useState(false);
   const [settingsLoading, setSettingsLoading] = useState(true);
   const [showSaveSuccess, setShowSaveSuccess] = useState(false);
@@ -108,6 +109,7 @@ export default function AdminDashboard() {
       setPriceBadminton(settings.priceBadminton || 300);
       setOpenHour(settings.openHour ?? 0);
       setCloseHour(Math.min(24, settings.closeHour ?? 24));
+      setQrImageUrl(settings.qrImageUrl || "");
       setSettingsLoading(false);
     });
   }, []);
@@ -169,6 +171,7 @@ export default function AdminDashboard() {
         priceBadminton: priceBadminton,
         openHour: openHour,
         closeHour: closeHour,
+        qrImageUrl: qrImageUrl,
       });
       setInitialUpiId(upiId.trim());
       setIsUpiConfirmOpen(false);
@@ -468,6 +471,8 @@ export default function AdminDashboard() {
             setOpenHour={setOpenHour}
             closeHour={closeHour}
             setCloseHour={setCloseHour}
+            qrImageUrl={qrImageUrl}
+            setQrImageUrl={setQrImageUrl}
             availableSports={availableSports}
             onUpdateSettings={handleUpdateSettings}
             isUpdatingSettings={isUpdatingSettings}
