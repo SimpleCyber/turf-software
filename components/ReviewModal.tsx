@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { X, Check, AlertCircle, Loader2, Phone, MessageCircle } from "lucide-react";
+import { X, Check, AlertCircle, Loader2, Phone, MessageCircle, Maximize2 } from "lucide-react";
 import { Booking } from "@/app/types";
 import LazyImage from "./LazyImage";
 import {
@@ -42,6 +42,7 @@ export default function ReviewModal({
   const [showRejectionInput, setShowRejectionInput] = useState(false);
   const [error, setError] = useState("");
   const [adminPhone, setAdminPhone] = useState(adminPhoneProp || "");
+  const [isImagePreviewOpen, setIsImagePreviewOpen] = useState(false);
 
   const isPending = booking.status === "PAYMENT_SUBMITTED";
   const isConfirmed = booking.status === "CONFIRMED";
@@ -314,17 +315,28 @@ export default function ReviewModal({
             );
           })()}
 
-          <div className="relative h-56 bg-zinc-100 dark:bg-zinc-800 rounded-2xl overflow-hidden shadow-inner">
+          <div
+            onClick={() => payment?.screenshotUrl && setIsImagePreviewOpen(true)}
+            className={`relative h-56 bg-zinc-100 dark:bg-zinc-800 rounded-2xl overflow-hidden shadow-inner ${
+              payment?.screenshotUrl ? "cursor-pointer group" : ""
+            }`}
+          >
             {loading ? (
               <div className="absolute inset-0 flex items-center justify-center">
                 <Loader2 className="w-7 h-7 text-lime-500 animate-spin" />
               </div>
             ) : payment?.screenshotUrl ? (
-              <LazyImage
-                src={payment.screenshotUrl}
-                alt="Payment Proof"
-                className="w-full h-full object-contain"
-              />
+              <>
+                <LazyImage
+                  src={payment.screenshotUrl}
+                  alt="Payment Proof"
+                  className="w-full h-full object-contain"
+                />
+                <span className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-full bg-black/70 text-white text-[10px] font-bold flex items-center gap-1 opacity-90 group-hover:opacity-100 transition-opacity">
+                  <Maximize2 className="w-3 h-3" />
+                  Tap to view
+                </span>
+              </>
             ) : (
               <div className="absolute inset-0 flex flex-col items-center justify-center text-zinc-400">
                 <AlertCircle className="w-8 h-8 mb-1.5 opacity-20" />
@@ -399,6 +411,28 @@ export default function ReviewModal({
           ) : null}
         </div>
       </div>
+
+      {isImagePreviewOpen && payment?.screenshotUrl && (
+        <div
+          onClick={() => setIsImagePreviewOpen(false)}
+          className="fixed inset-0 z-[140] bg-black/90 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200"
+        >
+          <button
+            type="button"
+            onClick={() => setIsImagePreviewOpen(false)}
+            aria-label="Close image preview"
+            className="fixed top-4 right-4 z-[150] w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center backdrop-blur-md border border-white/20 active:scale-95 transition-all"
+          >
+            <X className="w-6 h-6" />
+          </button>
+          <img
+            src={payment.screenshotUrl}
+            alt="Payment Proof Full View"
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-full max-h-[85vh] object-contain rounded-2xl shadow-2xl"
+          />
+        </div>
+      )}
     </div>
   );
 }
