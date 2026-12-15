@@ -40,6 +40,7 @@ interface AdminGroundsManagerProps {
   isSubAdmin?: boolean;
   canManageSettings?: boolean;
   canManageQrUpi?: boolean;
+  resetTrigger?: number;
   onTurfUpdated?: (updatedTurf: SerializedTurf) => void;
   onRefresh: () => Promise<void> | void;
 }
@@ -90,6 +91,7 @@ export default function AdminGroundsManager({
   isSubAdmin = false,
   canManageSettings = false,
   canManageQrUpi = false,
+  resetTrigger = 0,
   onTurfUpdated,
   onRefresh,
 }: AdminGroundsManagerProps) {
@@ -159,6 +161,13 @@ export default function AdminGroundsManager({
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
   }, [activeSection]);
+
+  useEffect(() => {
+    if (resetTrigger > 0 && activeSection !== null) {
+      closeSection();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resetTrigger]);
 
   useEffect(() => {
     if (!turf) return;

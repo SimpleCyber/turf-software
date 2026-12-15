@@ -39,6 +39,7 @@ interface AdminSettingsProps {
   canManageSettings: boolean;
   canManageQrUpi: boolean;
   canManageSubAdmins?: boolean;
+  resetTrigger?: number;
   onSaved: (updatedTurf: SerializedTurf) => void;
 }
 
@@ -72,6 +73,7 @@ export default function AdminSettings({
   canManageSettings,
   canManageQrUpi,
   canManageSubAdmins = false,
+  resetTrigger = 0,
   onSaved,
 }: AdminSettingsProps) {
   // Profile & operations state
@@ -158,6 +160,13 @@ export default function AdminSettings({
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
   }, [activeSection]);
+
+  useEffect(() => {
+    if (resetTrigger > 0 && activeSection !== null) {
+      closeSection();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resetTrigger]);
 
   const mergeFacilities = (current: string[], raw: string): string[] => {
     const incoming = raw

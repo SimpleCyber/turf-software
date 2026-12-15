@@ -149,8 +149,18 @@ function AdminDashboardContent() {
       : "home",
   );
 
+  const [settingsResetTrigger, setSettingsResetTrigger] = useState(0);
+  const [courtsResetTrigger, setCourtsResetTrigger] = useState(0);
+
   const setView = useCallback(
     (nextView: AdminView) => {
+      if (nextView === view) {
+        if (nextView === "settings") {
+          setSettingsResetTrigger((c) => c + 1);
+        } else if (nextView === "courts") {
+          setCourtsResetTrigger((c) => c + 1);
+        }
+      }
       setViewState(nextView);
       const nextParams = new URLSearchParams(searchParams.toString());
       nextParams.set("tab", nextView);
@@ -159,7 +169,7 @@ function AdminDashboardContent() {
       }
       router.replace(`/admin?${nextParams.toString()}`, { scroll: false });
     },
-    [searchParams, activeTurfId, router],
+    [view, searchParams, activeTurfId, router],
   );
   const [selectedSport, setSelectedSport] = useState("Football");
   const [reviewingBooking, setReviewingBooking] = useState<Booking | null>(
@@ -782,6 +792,7 @@ function AdminDashboardContent() {
                 isSubAdmin={effectiveRole === "sub_admin"}
                 canManageSettings={effectivePermissions.canManageSettings}
                 canManageQrUpi={effectivePermissions.canManageQrUpi}
+                resetTrigger={courtsResetTrigger}
                 onTurfUpdated={(updatedTurf) => {
                   setTurf(updatedTurf);
                   void refreshAuthData();
@@ -804,6 +815,7 @@ function AdminDashboardContent() {
                 canManageSettings={effectivePermissions.canManageSettings}
                 canManageQrUpi={effectivePermissions.canManageQrUpi}
                 canManageSubAdmins={effectivePermissions.canManageSubAdmins}
+                resetTrigger={settingsResetTrigger}
                 onSaved={(updatedTurf) => {
                   setTurf(updatedTurf);
                   void refreshAuthData();
