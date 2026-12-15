@@ -73,12 +73,16 @@ export async function POST(request: Request) {
       }
 
       const now = Timestamp.now();
+      // Every new turf receives a 30-day free trial and is published immediately.
+      const trialEndsAt = Timestamp.fromMillis(
+        now.toMillis() + 30 * 24 * 60 * 60 * 1000,
+      );
 
       const turfDoc: TurfDocument = {
         id: turfId,
         name: parsed.name,
         slug: parsed.slug,
-        status: "unpublished",
+        status: "published",
         ownerUid: user.uid,
         location: parsed.location,
         availableSports: parsed.availableSports,
@@ -98,19 +102,24 @@ export async function POST(request: Request) {
         pricingDefaults: parsed.pricingDefaults,
         subscription: {
           provider: "dodo",
-          status: "inactive",
+          status: "trialing",
           productId: process.env.DODO_PAYMENTS_PRODUCT_ID?.trim() || "",
+          trialEndsAt:
+            trialEndsAt as unknown as TurfDocument["subscription"]["trialEndsAt"],
+          currentPeriodEnd:
+            trialEndsAt as unknown as TurfDocument["subscription"]["currentPeriodEnd"],
           updatedAt: now as unknown as TurfDocument["subscription"]["updatedAt"],
         },
         createdAt: now as unknown as TurfDocument["createdAt"],
         updatedAt: now as unknown as TurfDocument["updatedAt"],
+        publishedAt: now as unknown as TurfDocument["publishedAt"],
       };
 
       const slugDoc: TurfSlugDoc = {
         slug: parsed.slug,
         turfId,
         ownerUid: user.uid,
-        status: "unpublished",
+        status: "published",
         createdAt: now as unknown as TurfSlugDoc["createdAt"],
         updatedAt: now as unknown as TurfSlugDoc["updatedAt"],
       };
@@ -135,7 +144,7 @@ export async function POST(request: Request) {
         slug: parsed.slug,
         role: "turf_admin",
         isActive: true,
-        turfStatus: "unpublished",
+        turfStatus: "published",
         updatedAt: now as unknown as AdminTurfSummary["updatedAt"],
       };
 
@@ -187,7 +196,7 @@ export async function POST(request: Request) {
       {
         turfId,
         slug: parsed.slug,
-        status: "unpublished",
+        status: "published",
       },
       { status: 201 },
     );

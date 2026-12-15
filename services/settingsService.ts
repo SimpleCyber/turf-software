@@ -32,6 +32,7 @@ export interface SerializedTurf {
     provider: "dodo";
     status: SubscriptionStatus;
     productId: string;
+    trialEndsAt?: number | null;
     currentPeriodEnd: number | null;
     lastPaymentStatus?: "succeeded" | "failed";
     updatedAt: number;

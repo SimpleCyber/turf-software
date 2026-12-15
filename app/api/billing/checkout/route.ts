@@ -72,6 +72,7 @@ export async function POST(request: Request) {
 
     await turfRef.update({
       "subscription.lastCheckoutSessionId": checkout.sessionId,
+      // Preserve an active 30-day free trial if checkout is started early
       "subscription.status":
         currentSubStatus === "inactive" ? "pending" : currentSubStatus,
       "subscription.updatedAt": now,

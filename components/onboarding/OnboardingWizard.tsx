@@ -647,21 +647,20 @@ export default function OnboardingWizard() {
             <CheckCircle2 className="w-6 h-6" />
           </div>
           <div>
-            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">
-              Status: {createdResult.status}
+            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-lime-100 text-lime-900 dark:bg-lime-900/40 dark:text-lime-200">
+              30-Day Free Trial Active • {createdResult.status}
             </span>
             <h2
               id="onboarding-success-heading"
               className="mt-2 text-2xl font-black text-zinc-900 dark:text-white"
             >
-              Turf Saved as Unpublished Draft
+              Turf Published with 30-Day Free Trial
             </h2>
             <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-300">
-              Your turf profile is configured at{" "}
-              <span className="font-mono font-bold">/t/{createdResult.slug}</span>.
-              You can add and manage your courts from the Turf Admin dashboard.
-              Public online bookings remain locked until you activate your
-              monthly subscription.
+              Your turf is live at{" "}
+              <span className="font-mono font-bold">/t/{createdResult.slug}</span>{" "}
+              with a 1-month (30-day) free trial. You can add courts or start
+              your paid subscription anytime from the Turf Admin dashboard.
             </p>
           </div>
         </div>
@@ -1517,9 +1516,9 @@ export default function OnboardingWizard() {
 
         {currentStep === 7 && (
           <p className="text-xs text-zinc-600 dark:text-zinc-300">
-            Your turf saves in <strong>unpublished</strong> draft state first.
-            Activate your monthly subscription from the Turf Admin dashboard to
-            accept public bookings.
+            Your turf starts with a <strong>30-day free trial</strong> and goes
+            live immediately. You can start your monthly payment anytime from
+            the Turf Admin dashboard.
           </p>
         )}
 

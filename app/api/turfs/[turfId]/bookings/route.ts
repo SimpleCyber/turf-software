@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import {
   assertValidRouteId,
   getBookingStatsContribution,
+  hasValidTurfAccess,
   isBookingBlockingSlot,
   parseJsonBody,
   parseWithSchema,
@@ -221,12 +222,9 @@ export async function POST(
       }
 
       const turf = { ...(turfSnap.data() as TurfDocument), id: turfSnap.id };
-      if (
-        turf.status !== "published" ||
-        turf.subscription?.status !== "active"
-      ) {
+      if (!hasValidTurfAccess(turf)) {
         throw new ForbiddenError(
-          "This turf is not published yet. Active subscription required.",
+          "This turf is not published yet or its 30-day free trial has ended. Active subscription required.",
           "TURF_UNPUBLISHED",
         );
       }

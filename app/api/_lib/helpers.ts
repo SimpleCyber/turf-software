@@ -59,6 +59,7 @@ export interface SerializedTurf {
     provider: "dodo";
     status: SubscriptionStatus;
     productId: string;
+    trialEndsAt?: number | null;
     currentPeriodEnd: number | null;
     lastPaymentStatus: "succeeded" | "failed" | null;
     updatedAt: number;
@@ -179,6 +180,9 @@ export function serializeTurf(turf: TurfDocument): SerializedTurf {
       provider: "dodo",
       status: turf.subscription?.status ?? "inactive",
       productId: turf.subscription?.productId ?? "",
+      trialEndsAt: turf.subscription?.trialEndsAt
+        ? timestampToMillis(turf.subscription.trialEndsAt)
+        : null,
       currentPeriodEnd: turf.subscription?.currentPeriodEnd
         ? timestampToMillis(turf.subscription.currentPeriodEnd)
         : null,
@@ -191,6 +195,28 @@ export function serializeTurf(turf: TurfDocument): SerializedTurf {
       ? { publishedAt: timestampToMillis(turf.publishedAt) }
       : {}),
   };
+}
+
+/**
+ * Returns true when a turf is published and has either an active paid
+ * subscription or an unexpired 30-day free trial.
+ */
+export function hasValidTurfAccess(
+  turf: Pick<TurfDocument, "status" | "subscription">,
+  nowMs: number = Date.now(),
+): boolean {
+  if (turf.status !== "published") return false;
+  const subStatus = turf.subscription?.status;
+  if (subStatus === "active") return true;
+  if (subStatus === "trialing") {
+    const trialEndMs = turf.subscription?.trialEndsAt
+      ? timestampToMillis(turf.subscription.trialEndsAt)
+      : turf.subscription?.currentPeriodEnd
+        ? timestampToMillis(turf.subscription.currentPeriodEnd)
+        : 0;
+    return trialEndMs === 0 || trialEndMs > nowMs;
+  }
+  return false;
 }
 
 export function serializeMember(member: TurfMember): SerializedTurfMember {

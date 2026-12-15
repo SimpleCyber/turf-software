@@ -7,6 +7,7 @@ import type { Timestamp } from "firebase/firestore";
 export type TurfStatus = "unpublished" | "published" | "suspended";
 
 export type SubscriptionStatus =
+  | "trialing"
   | "inactive"
   | "pending"
   | "active"
@@ -76,6 +77,7 @@ export interface TurfSubscription {
   customerId?: string;
   subscriptionId?: string;
   lastCheckoutSessionId?: string;
+  trialEndsAt?: Timestamp;
   currentPeriodEnd?: Timestamp;
   lastPaymentStatus?: "succeeded" | "failed";
   /** Epoch ms from Dodo webhook-timestamp header to reject stale out-of-order events. */

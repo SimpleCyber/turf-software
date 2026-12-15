@@ -53,7 +53,16 @@ export default function BillingStatusBanner({
 
   const isPublished = turf.status === "published";
   const subStatus = turf.subscription?.status ?? "inactive";
-  const needsSubscription = !isPublished || subStatus !== "active";
+  const trialEndMs =
+    turf.subscription?.trialEndsAt ?? turf.subscription?.currentPeriodEnd ?? null;
+  const trialDaysLeft =
+    subStatus === "trialing" && trialEndMs
+      ? Math.max(0, Math.ceil((trialEndMs - Date.now()) / (24 * 60 * 60 * 1000)))
+      : 0;
+  const isTrialActive =
+    isPublished && subStatus === "trialing" && (trialEndMs === null || trialDaysLeft > 0);
+  const isPaidActive = isPublished && subStatus === "active";
+  const needsSubscription = !isPaidActive && !isTrialActive;
 
   const handleActivate = async () => {
     if (role !== "turf_admin" || startingCheckout) return;
@@ -85,7 +94,11 @@ export default function BillingStatusBanner({
         {needsSubscription ? (
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-amber-100 dark:bg-amber-900/40 text-amber-900 dark:text-amber-200 border border-amber-300/80 dark:border-amber-800">
             <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
-            {turf.status === "suspended" ? "Suspended" : "Unpublished"}
+            {turf.status === "suspended"
+              ? "Suspended"
+              : subStatus === "trialing"
+                ? "Trial Ended"
+                : "Unpublished"}
           </span>
         ) : (
           <Link
@@ -98,7 +111,13 @@ export default function BillingStatusBanner({
           </Link>
         )}
 
-        {!needsSubscription && turf.subscription?.currentPeriodEnd && (
+        {isTrialActive && (
+          <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200">
+            Free Trial {trialEndMs ? `• ${trialDaysLeft}d left` : "• 30 days"}
+          </span>
+        )}
+
+        {isPaidActive && turf.subscription?.currentPeriodEnd && (
           <span className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400">
             Renews {formatPeriodEnd(turf.subscription.currentPeriodEnd)}
           </span>
@@ -116,7 +135,7 @@ export default function BillingStatusBanner({
           </span>
         )}
 
-        {needsSubscription &&
+        {(needsSubscription || isTrialActive) &&
           (role === "turf_admin" ? (
             <button
               type="button"
@@ -129,9 +148,15 @@ export default function BillingStatusBanner({
               ) : (
                 <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
               )}
-              <span>{startingCheckout ? "Redirecting..." : "Activate"}</span>
+              <span>
+                {startingCheckout
+                  ? "Redirecting..."
+                  : isTrialActive
+                    ? "Subscribe"
+                    : "Activate"}
+              </span>
             </button>
-          ) : (
+          ) : needsSubscription ? (
             <span
               role="note"
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-zinc-100 dark:bg-zinc-800 text-[11px] font-bold text-zinc-700 dark:text-zinc-300"
@@ -139,7 +164,7 @@ export default function BillingStatusBanner({
               <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
               Ask main admin to activate
             </span>
-          ))}
+          ) : null)}
 
         {needsSubscription && (
           <button

@@ -189,9 +189,9 @@ test.describe("Multi-tenant SaaS E2E platform flows", () => {
     await page.getByRole("button", { name: "Create Turf Draft" }).click();
 
     await expect(
-      page.getByRole("heading", { name: "Turf Saved as Unpublished Draft" }),
+      page.getByRole("heading", { name: "Turf Published with 30-Day Free Trial" }),
     ).toBeVisible();
-    await expect(page.getByText("Status: unpublished")).toBeVisible();
+    await expect(page.getByText(/30-Day Free Trial Active/i)).toBeVisible();
 
     expect(submittedOnboarding).toMatchObject({
       name: "Emerald Kick Arena",
