@@ -56,15 +56,18 @@ export default function BookingItem({
         ? "Reserved"
         : String(booking.status || "Booked").replace("_", " ");
 
+  const isGreenConfirmed =
+    isConfirmed && !isRemainingUnpaidOnAdmin && !isAdminBooking && !isPending;
+
   const colorClasses = isRemainingUnpaidOnAdmin
-    ? "bg-yellow-200 dark:bg-yellow-400 border-yellow-700 text-zinc-950"
+    ? "bg-gradient-to-br from-yellow-200 via-yellow-300 to-amber-300 dark:from-yellow-300 dark:via-yellow-400 dark:to-amber-500 border-l-4 border-yellow-700 text-zinc-950"
     : isAdminBooking
-      ? "bg-blue-200 dark:bg-blue-700 border-blue-700 text-zinc-950 dark:text-white"
+      ? "bg-gradient-to-br from-blue-200 via-blue-300 to-indigo-300 dark:from-blue-600 dark:via-blue-700 dark:to-indigo-800 border-l-4 border-blue-800 dark:border-blue-950 text-zinc-950 dark:text-white"
       : isPending
-        ? "bg-amber-200 dark:bg-amber-700 border-orange-700 text-zinc-950 dark:text-white"
-        : isConfirmed
-          ? "bg-lime-200 dark:bg-lime-700 border-lime-700 text-zinc-950 dark:text-white"
-          : "bg-zinc-200 dark:bg-zinc-800 border-zinc-500 text-zinc-900 dark:text-zinc-100";
+        ? "bg-gradient-to-br from-amber-200 via-amber-300 to-orange-300 dark:from-amber-600 dark:via-amber-700 dark:to-orange-800 border-l-4 border-orange-700 dark:border-orange-950 text-zinc-950 dark:text-white"
+        : isGreenConfirmed
+          ? "bg-gradient-to-br from-lime-200 via-lime-200 to-lime-300 dark:from-lime-600 dark:via-lime-700 dark:to-green-700 text-zinc-950 dark:text-white"
+          : "bg-zinc-200 dark:bg-zinc-800 border-l-4 border-zinc-500 text-zinc-900 dark:text-zinc-100";
 
   const effectiveEndTime =
     booking.endTime <= booking.startTime && booking.endTime === 0
@@ -93,8 +96,8 @@ export default function BookingItem({
 
   const innerContent = (
     <>
-      <div className="flex justify-between items-start gap-1 w-full">
-        <p className="text-[10px] font-black uppercase tracking-tight truncate flex-1 text-left">
+      <div className="flex justify-between items-center gap-1.5 w-full min-w-0">
+        <p className="text-[10px] font-black uppercase tracking-tight leading-none truncate flex-1 text-left">
           {booking.sport}
         </p>
         {isOwnBooking && (
@@ -108,7 +111,7 @@ export default function BookingItem({
         )}
       </div>
 
-      <p className="text-[11px] font-black mt-0.5 text-left truncate">
+      <p className="text-[11px] font-black leading-tight text-left truncate">
         {displayAmount > 0 ? `₹${displayAmount}` : ""}
         {shortDateLabel ? (
           <span className="font-bold opacity-85">
@@ -118,8 +121,8 @@ export default function BookingItem({
         ) : null}
       </p>
 
-      <div className="mt-0.5 flex items-center justify-between gap-2 w-full">
-        <span className="text-[10px] font-bold uppercase truncate">
+      <div className="flex items-center justify-between gap-1.5 w-full min-w-0">
+        <span className="text-[10px] font-bold uppercase leading-none truncate">
           {statusText}
         </span>
         {resolvedPhotoUrl ? (
@@ -127,12 +130,12 @@ export default function BookingItem({
           <img
             src={resolvedPhotoUrl}
             alt={booking.userName || "Player"}
-            className="w-6 h-6 rounded-full object-cover border border-white/80 shadow-sm shrink-0"
+            className="w-5 h-5 rounded-full object-cover border border-white/80 shadow-sm shrink-0"
           />
         ) : (booking.userName || booking.userPhone) ? (
           <span
             title={booking.userName || booking.userPhone}
-            className="w-6 h-6 rounded-full bg-black/15 dark:bg-white/20 flex items-center justify-center text-[10px] font-black uppercase shrink-0"
+            className="w-5 h-5 rounded-full bg-black/15 dark:bg-white/20 flex items-center justify-center text-[9px] font-black uppercase shrink-0"
           >
             {(booking.userName || booking.userPhone || "U").charAt(0)}
           </span>
@@ -147,7 +150,7 @@ export default function BookingItem({
         type="button"
         onClick={() => onBookingClick(booking)}
         aria-label={`${booking.sport} booking from ${formatTime(booking.startTime)} to ${formatTime(booking.endTime)}, status ${statusText}`}
-        className={`absolute rounded-xl px-2.5 py-1.5 border-l-4 shadow-md flex flex-col justify-between overflow-hidden transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 ${colorClasses}`}
+        className={`absolute rounded-xl px-2.5 py-1 shadow-md flex flex-col justify-between overflow-hidden transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 ${colorClasses}`}
         style={positionStyle}
       >
         {innerContent}
@@ -158,7 +161,7 @@ export default function BookingItem({
   return (
     <div
       aria-label={`${booking.sport} reserved from ${formatTime(booking.startTime)} to ${formatTime(booking.endTime)}`}
-      className={`absolute rounded-xl px-2.5 py-1.5 border-l-4 shadow-sm flex flex-col justify-between overflow-hidden ${colorClasses}`}
+      className={`absolute rounded-xl px-2.5 py-1 shadow-sm flex flex-col justify-between overflow-hidden ${colorClasses}`}
       style={positionStyle}
     >
       {innerContent}

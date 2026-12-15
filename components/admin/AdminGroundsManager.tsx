@@ -4,12 +4,16 @@ import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowLeft,
   Check,
+  ChevronRight,
   ImagePlus,
+  LayoutGrid,
   Loader2,
   Plus,
   Power,
   Save,
+  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
@@ -40,11 +44,38 @@ interface AdminGroundsManagerProps {
   onRefresh: () => Promise<void> | void;
 }
 
-const SPORTS_LIST: { id: SportType; label: string; emoji: string }[] = [
-  { id: "FOOTBALL", label: "Football", emoji: "⚽" },
-  { id: "CRICKET", label: "Cricket", emoji: "🏏" },
-  { id: "BADMINTON", label: "Badminton", emoji: "🏸" },
+const DEFAULT_SPORT_OPTIONS: {
+  key: string;
+  label: string;
+  emoji: string;
+  sports: SportType[];
+}[] = [
+  {
+    key: "CRICKET_FOOTBALL",
+    label: "Cricket / Football",
+    emoji: "⚽",
+    sports: ["CRICKET", "FOOTBALL"],
+  },
+  {
+    key: "BADMINTON",
+    label: "Badminton",
+    emoji: "🏸",
+    sports: ["BADMINTON"],
+  },
+  {
+    key: "SWIMMING_POOL",
+    label: "Swimming Pool",
+    emoji: "🏊",
+    sports: ["SWIMMING POOL"],
+  },
 ];
+
+const BASE_DEFAULT_SPORT_IDS = new Set<SportType>([
+  "FOOTBALL",
+  "CRICKET",
+  "BADMINTON",
+  "SWIMMING POOL",
+]);
 
 /**
  * Multi-tenant Ground & Court CRUD manager (`canManageCourts`).
@@ -83,6 +114,9 @@ export default function AdminGroundsManager({
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [savingTurfConfig, setSavingTurfConfig] = useState(false);
   const [turfConfigMsg, setTurfConfigMsg] = useState<string | null>(null);
+  const [activeSection, setActiveSection] = useState<
+    "courts" | "add" | "sports" | "photos" | null
+  >(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -90,19 +124,25 @@ export default function AdminGroundsManager({
     setAdvancePayment(turf.paymentConfig?.advancePaymentAmount ?? 0);
     setImages(turf.images ?? []);
     const extras = (turf.availableSports ?? []).filter(
-      (s) => !SPORTS_LIST.some((base) => base.id === s),
+      (s) => !BASE_DEFAULT_SPORT_IDS.has(s),
     );
     if (extras.length > 0) {
       setCustomSports((prev) => Array.from(new Set([...prev, ...extras])));
     }
   }, [turf]);
 
-  const allSportOptions: { id: SportType; label: string; emoji: string }[] = [
-    ...SPORTS_LIST,
+  const allSportOptions: {
+    key: string;
+    label: string;
+    emoji: string;
+    sports: SportType[];
+  }[] = [
+    ...DEFAULT_SPORT_OPTIONS,
     ...customSports.map((id) => ({
-      id,
+      key: id,
       label: id.charAt(0) + id.slice(1).toLowerCase(),
       emoji: "🏅",
+      sports: [id],
     })),
   ];
 
@@ -113,7 +153,10 @@ export default function AdminGroundsManager({
       return;
     }
     setError("");
-    if (!allSportOptions.some((s) => s.id === normalized)) {
+    if (
+      !BASE_DEFAULT_SPORT_IDS.has(normalized) &&
+      !customSports.includes(normalized)
+    ) {
       setCustomSports((prev) => [...prev, normalized]);
     }
     if (!selectedSports.includes(normalized)) {
@@ -206,10 +249,14 @@ export default function AdminGroundsManager({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [confirmDelete, busyId]);
 
-  const toggleSport = (sport: SportType) => {
-    setSelectedSports((prev) =>
-      prev.includes(sport) ? prev.filter((s) => s !== sport) : [...prev, sport],
-    );
+  const toggleSportGroup = (sportsToToggle: SportType[]) => {
+    setSelectedSports((prev) => {
+      const allSelected = sportsToToggle.every((s) => prev.includes(s));
+      if (allSelected) {
+        return prev.filter((s) => !sportsToToggle.includes(s));
+      }
+      return Array.from(new Set([...prev, ...sportsToToggle]));
+    });
   };
 
   const resolveCourtType = (sports: SportType[]): CourtType => {
@@ -328,16 +375,174 @@ export default function AdminGroundsManager({
     }
   };
 
+  const sectionTitles: Record<"courts" | "add" | "sports" | "photos", string> = {
+    courts: `Configured Courts (${courts.length})`,
+    add: "Add New Court / Ground",
+    sports: "Sports & Advance Fee",
+    photos: `Turf & Sport Photos (${images.length}/8)`,
+  };
+
+  const adminMenuItems: {
+    id: "courts" | "add" | "sports" | "photos";
+    title: string;
+    subtitle: string;
+    icon: typeof LayoutGrid;
+  }[] = [
+    {
+      id: "courts",
+      title: "Configure Courts",
+      subtitle: `${courts.length} ${courts.length === 1 ? "court" : "courts"} configured`,
+      icon: LayoutGrid,
+    },
+    {
+      id: "add",
+      title: "Add New Court / Ground",
+      subtitle: "Create grounds or courts with hourly pricing",
+      icon: Plus,
+    },
+    {
+      id: "sports",
+      title: "Sports & Advance Fee",
+      subtitle: `${allSportOptions.length} sports • ₹${advancePayment} advance`,
+      icon: Sparkles,
+    },
+    {
+      id: "photos",
+      title: "Turf & Sport Photos",
+      subtitle: `${images.length}/8 photos uploaded`,
+      icon: ImagePlus,
+    },
+  ];
+
+  const renderCourtsList = () => (
+    <div className="bg-white dark:bg-zinc-900 rounded-[28px] p-5 sm:p-7 shadow-sm border border-zinc-200 dark:border-zinc-800 space-y-4">
+      <h3 className="text-xs font-black text-zinc-700 dark:text-zinc-300 uppercase tracking-wider">
+        Configured Spaces ({courts.length})
+      </h3>
+
+      {loading ? (
+        <div className="grid md:grid-cols-2 gap-3" aria-busy="true">
+          {[1, 2].map((i) => (
+            <div
+              key={i}
+              className="h-20 rounded-2xl bg-zinc-100 dark:bg-zinc-800 animate-pulse"
+            />
+          ))}
+        </div>
+      ) : courts.length === 0 ? (
+        <div className="p-6 rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-700 text-center text-xs font-bold text-zinc-600 dark:text-zinc-300">
+          No grounds or courts configured yet.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {courts.map((court) => (
+            <div
+              key={court.id}
+              className={`p-4 rounded-2xl border flex items-center justify-between gap-3 min-w-0 transition-opacity ${
+                court.isActive
+                  ? "bg-zinc-50 dark:bg-zinc-800/50 border-zinc-200 dark:border-zinc-800"
+                  : "bg-zinc-100 dark:bg-zinc-900/40 border-zinc-200 dark:border-zinc-800 opacity-70"
+              }`}
+            >
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <p className="font-black text-sm text-zinc-900 dark:text-white truncate">
+                    {court.name}
+                  </p>
+                  <span className="shrink-0 text-[11px] font-black px-2.5 py-0.5 rounded-full bg-lime-100 dark:bg-lime-900/30 text-lime-900 dark:text-lime-300">
+                    ₹{court.pricePerHour}/hr
+                  </span>
+                  {!court.isActive && (
+                    <span className="shrink-0 text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-zinc-200 dark:bg-zinc-700 text-zinc-800 dark:text-zinc-200">
+                      Inactive
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1.5 mt-2">
+                  {court.allowedSports?.map((s) => (
+                    <span
+                      key={s}
+                      className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-lg bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700"
+                    >
+                      {s}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  disabled={busyId === court.id}
+                  onClick={() => void handleToggleActive(court)}
+                  aria-label={
+                    court.isActive
+                      ? `Disable ${court.name}`
+                      : `Enable ${court.name}`
+                  }
+                  className={`min-w-[44px] min-h-[44px] rounded-xl border flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 ${
+                    court.isActive
+                      ? "bg-white dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-lime-700 dark:text-lime-400"
+                      : "bg-zinc-200 dark:bg-zinc-800 border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300"
+                  }`}
+                >
+                  <Power className="w-4 h-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  disabled={busyId === court.id}
+                  onClick={() => {
+                    if (isSubAdmin) {
+                      setError("Courses can be deleted by the admin only.");
+                      return;
+                    }
+                    setConfirmDelete(court);
+                  }}
+                  aria-label={`Delete ${court.name}`}
+                  className="min-w-[44px] min-h-[44px] rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/20 flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+                >
+                  <Trash2 className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
   return (
-    <div className="flex-1 overflow-y-auto no-scrollbar pt-6 pb-24 lg:pb-10 px-4 sm:px-6 space-y-6">
-      <div>
-        <h2 className="text-2xl sm:text-3xl font-black text-zinc-900 dark:text-white leading-tight">
-          Grounds &amp; Courts
-        </h2>
-        <p className="text-xs font-bold text-zinc-600 dark:text-zinc-300 mt-1">
-          Configure playing spaces, hourly rates, and supported sports
-        </p>
-      </div>
+    <div className="flex-1 overflow-y-auto no-scrollbar pt-6 pb-24 lg:pb-10 px-4 sm:px-6 space-y-5 max-w-2xl mx-auto w-full">
+      {isSubAdmin || activeSection === null ? (
+        <div>
+          <h2 className="text-2xl sm:text-3xl font-black text-zinc-900 dark:text-white leading-tight">
+            Grounds &amp; Courts
+          </h2>
+          <p className="text-xs font-bold text-zinc-600 dark:text-zinc-300 mt-1">
+            {isSubAdmin
+              ? "View and toggle active courts"
+              : "Select a category to configure courts, sports, or photos"}
+          </p>
+        </div>
+      ) : (
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveSection(null);
+              setError("");
+              setTurfConfigMsg(null);
+            }}
+            aria-label="Back to grounds and courts"
+            className="w-10 h-10 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-900 dark:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors shrink-0"
+          >
+            <ArrowLeft className="w-5 h-5" aria-hidden="true" />
+          </button>
+          <h2 className="text-xl sm:text-2xl font-black text-zinc-900 dark:text-white truncate">
+            {sectionTitles[activeSection]}
+          </h2>
+        </div>
+      )}
 
       {error && (
         <div
@@ -349,114 +554,62 @@ export default function AdminGroundsManager({
         </div>
       )}
 
-      <div className="bg-white dark:bg-zinc-900 rounded-[28px] p-5 sm:p-7 shadow-sm border border-zinc-200 dark:border-zinc-800 space-y-6">
-        <div>
-          <h3 className="text-xs font-black text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-3">
-            Configured Spaces ({courts.length})
-          </h3>
+      {turfConfigMsg && (
+        <div
+          role="status"
+          className="p-4 rounded-2xl bg-lime-50 dark:bg-lime-900/20 border border-lime-300 dark:border-lime-800 flex items-center gap-2.5 text-xs font-bold text-lime-900 dark:text-lime-200"
+        >
+          <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>{turfConfigMsg}</span>
+        </div>
+      )}
 
-          {loading ? (
-            <div className="grid md:grid-cols-2 gap-3" aria-busy="true">
-              {[1, 2].map((i) => (
-                <div
-                  key={i}
-                  className="h-20 rounded-2xl bg-zinc-100 dark:bg-zinc-800 animate-pulse"
-                />
-              ))}
-            </div>
-          ) : courts.length === 0 ? (
-            <div className="p-6 rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-700 text-center text-xs font-bold text-zinc-600 dark:text-zinc-300">
-              No grounds or courts configured yet. Use the form below to add
-              your first ground or court.
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {courts.map((court) => (
-                <div
-                  key={court.id}
-                  className={`p-4 rounded-2xl border flex items-center justify-between gap-3 min-w-0 transition-opacity ${
-                    court.isActive
-                      ? "bg-zinc-50 dark:bg-zinc-800/50 border-zinc-200 dark:border-zinc-800"
-                      : "bg-zinc-100 dark:bg-zinc-900/40 border-zinc-200 dark:border-zinc-800 opacity-70"
-                  }`}
-                >
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <p className="font-black text-sm text-zinc-900 dark:text-white truncate">
-                        {court.name}
-                      </p>
-                      <span className="shrink-0 text-[11px] font-black px-2.5 py-0.5 rounded-full bg-lime-100 dark:bg-lime-900/30 text-lime-900 dark:text-lime-300">
-                        ₹{court.pricePerHour}/hr
-                      </span>
-                      {!court.isActive && (
-                        <span className="shrink-0 text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-zinc-200 dark:bg-zinc-700 text-zinc-800 dark:text-zinc-200">
-                          Inactive
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap gap-1.5 mt-2">
-                      {court.allowedSports?.map((s) => (
-                        <span
-                          key={s}
-                          className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-lg bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700"
-                        >
-                          {s}
-                        </span>
-                      ))}
-                    </div>
+      {isSubAdmin ? (
+        renderCourtsList()
+      ) : activeSection === null ? (
+        <div className="bg-white dark:bg-zinc-900 rounded-[24px] border border-zinc-200 dark:border-zinc-800 overflow-hidden divide-y divide-zinc-100 dark:divide-zinc-800 shadow-sm">
+          {adminMenuItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setError("");
+                  setTurfConfigMsg(null);
+                  setActiveSection(item.id);
+                }}
+                className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-zinc-50 dark:hover:bg-zinc-800/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-lime-600"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-800 dark:text-zinc-200 shrink-0">
+                    <Icon className="w-5 h-5" aria-hidden="true" />
                   </div>
-
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      disabled={busyId === court.id}
-                      onClick={() => void handleToggleActive(court)}
-                      aria-label={
-                        court.isActive
-                          ? `Disable ${court.name}`
-                          : `Enable ${court.name}`
-                      }
-                      className={`min-w-[44px] min-h-[44px] rounded-xl border flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 ${
-                        court.isActive
-                          ? "bg-white dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-lime-700 dark:text-lime-400"
-                          : "bg-zinc-200 dark:bg-zinc-800 border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300"
-                      }`}
-                    >
-                      <Power className="w-4 h-4" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyId === court.id}
-                      onClick={() => {
-                        if (isSubAdmin) {
-                          setError("Courses can be deleted by the admin only.");
-                          return;
-                        }
-                        setConfirmDelete(court);
-                      }}
-                      aria-label={`Delete ${court.name}`}
-                      className="min-w-[44px] min-h-[44px] rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/20 flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
-                    >
-                      <Trash2 className="w-4 h-4" aria-hidden="true" />
-                    </button>
+                  <div className="min-w-0">
+                    <p className="text-sm font-black text-zinc-900 dark:text-white truncate">
+                      {item.title}
+                    </p>
+                    <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
+                      {item.subtitle}
+                    </p>
                   </div>
                 </div>
-              ))}
-            </div>
-          )}
+                <ChevronRight
+                  className="w-4 h-4 text-zinc-400 dark:text-zinc-500 shrink-0"
+                  aria-hidden="true"
+                />
+              </button>
+            );
+          })}
         </div>
-
-        {/* Add Ground / Courts Form (hidden for sub-admins) */}
-        {!isSubAdmin && (
+      ) : activeSection === "courts" ? (
+        renderCourtsList()
+      ) : activeSection === "add" ? (
         <form
           onSubmit={(e) => void handleAdd(e)}
-          className="pt-5 border-t border-zinc-200 dark:border-zinc-800 space-y-4"
+          className="bg-white dark:bg-zinc-900 rounded-[28px] p-5 sm:p-7 shadow-sm border border-zinc-200 dark:border-zinc-800 space-y-5"
         >
-          <h3 className="text-xs font-black text-zinc-700 dark:text-zinc-300 uppercase tracking-wider">
-            Add Ground or Multiple Courts
-          </h3>
-
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid sm:grid-cols-2 gap-3">
             <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-200 dark:border-zinc-800">
               <label
                 htmlFor="court-name-input"
@@ -506,51 +659,72 @@ export default function AdminGroundsManager({
                 className="w-full min-h-[36px] bg-transparent font-black text-zinc-900 dark:text-white outline-none text-sm"
               />
             </div>
-
-            {turf && canManageQrUpi && (
-              <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-200 dark:border-zinc-800">
-                <label
-                  htmlFor="courts-advance-amount"
-                  className="text-[11px] font-black text-zinc-700 dark:text-zinc-300 uppercase block mb-1"
-                >
-                  Advance Fee (₹)
-                </label>
-                <NumericInput
-                  id="courts-advance-amount"
-                  min={0}
-                  value={advancePayment}
-                  onChange={setAdvancePayment}
-                  className="w-full min-h-[36px] bg-transparent font-black text-zinc-900 dark:text-white outline-none text-sm"
-                />
-              </div>
-            )}
           </div>
 
           <fieldset className="space-y-2.5">
             <legend className="text-xs font-bold text-zinc-700 dark:text-zinc-300">
-              Supported Sports (select multiple if Cricket &amp; Football share
-              this ground, or add another sport)
+              Supported Sports
             </legend>
             <div className="flex flex-wrap gap-2">
-              {allSportOptions.map((s) => {
-                const active = selectedSports.includes(s.id);
+              {allSportOptions.map((opt) => {
+                const active = opt.sports.every((s) =>
+                  selectedSports.includes(s),
+                );
                 return (
                   <button
-                    key={s.id}
+                    key={opt.key}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => toggleSport(s.id)}
+                    onClick={() => toggleSportGroup(opt.sports)}
                     className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 ${
                       active
                         ? "bg-[#d9f99d] border-lime-500 text-zinc-950"
                         : "bg-zinc-50 dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300"
                     }`}
                   >
-                    <span aria-hidden="true">{s.emoji}</span>
-                    <span>{s.label}</span>
+                    <span aria-hidden="true">{opt.emoji}</span>
+                    <span>{opt.label}</span>
                   </button>
                 );
               })}
+            </div>
+          </fieldset>
+
+          <button
+            type="submit"
+            disabled={saving}
+            className="w-full sm:w-auto min-h-[48px] px-8 bg-zinc-900 dark:bg-[#d9f99d] text-white dark:text-zinc-950 rounded-2xl font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
+          >
+            {saving ? (
+              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <>
+                <Plus className="w-4 h-4" aria-hidden="true" />
+                <span>
+                  {courtCount > 1
+                    ? `Add ${courtCount} Courts`
+                    : "Add Ground / Court"}
+                </span>
+              </>
+            )}
+          </button>
+        </form>
+      ) : activeSection === "sports" ? (
+        <div className="bg-white dark:bg-zinc-900 rounded-[28px] p-5 sm:p-7 shadow-sm border border-zinc-200 dark:border-zinc-800 space-y-5">
+          <div className="space-y-2.5">
+            <p className="text-xs font-bold text-zinc-700 dark:text-zinc-300">
+              Available &amp; Custom Sports
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {allSportOptions.map((opt) => (
+                <span
+                  key={opt.key}
+                  className="min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 border bg-zinc-50 dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200"
+                >
+                  <span aria-hidden="true">{opt.emoji}</span>
+                  <span>{opt.label}</span>
+                </span>
+              ))}
             </div>
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <input
@@ -564,21 +738,57 @@ export default function AdminGroundsManager({
                   }
                 }}
                 placeholder="Add other sport (e.g. Pickleball, Tennis)"
-                className="min-h-[40px] flex-1 min-w-[200px] max-w-xs px-3.5 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-bold text-zinc-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
+                className="min-h-[42px] flex-1 min-w-[200px] px-3.5 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-bold text-zinc-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
               />
               <button
                 type="button"
                 onClick={handleAddCustomSport}
-                className="min-h-[40px] px-3.5 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-black text-zinc-900 dark:text-white hover:bg-zinc-100 dark:hover:bg-zinc-700 inline-flex items-center gap-1"
+                className="min-h-[42px] px-4 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-black text-zinc-900 dark:text-white hover:bg-zinc-100 dark:hover:bg-zinc-700 inline-flex items-center gap-1.5"
               >
                 <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Add Sport</span>
               </button>
             </div>
-          </fieldset>
+          </div>
 
+          {turf && canManageQrUpi && (
+            <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-200 dark:border-zinc-800">
+              <label
+                htmlFor="courts-advance-amount"
+                className="text-[11px] font-black text-zinc-700 dark:text-zinc-300 uppercase block mb-1"
+              >
+                Advance Fee (₹)
+              </label>
+              <NumericInput
+                id="courts-advance-amount"
+                min={0}
+                value={advancePayment}
+                onChange={setAdvancePayment}
+                className="w-full min-h-[36px] bg-transparent font-black text-zinc-900 dark:text-white outline-none text-sm"
+              />
+            </div>
+          )}
+
+          {turf && (canManageSettings || canManageQrUpi) && (
+            <button
+              type="button"
+              disabled={savingTurfConfig}
+              onClick={() => void handleSaveTurfConfig()}
+              className="w-full sm:w-auto min-h-[48px] px-8 bg-[#d9f99d] hover:bg-lime-300 text-zinc-950 rounded-2xl font-black text-xs uppercase tracking-wider inline-flex items-center justify-center gap-2 disabled:opacity-50"
+            >
+              {savingTurfConfig ? (
+                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Save className="w-4 h-4" aria-hidden="true" />
+              )}
+              <span>{savingTurfConfig ? "Saving..." : "Save Sports & Advance"}</span>
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="bg-white dark:bg-zinc-900 rounded-[28px] p-5 sm:p-7 shadow-sm border border-zinc-200 dark:border-zinc-800 space-y-5">
           {turf && canManageSettings && (
-            <div className="space-y-3 pt-1">
+            <div className="space-y-4">
               <div className="flex items-center justify-between gap-3">
                 <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300">
                   Turf &amp; Sport Photos ({images.length}/8)
@@ -605,8 +815,12 @@ export default function AdminGroundsManager({
                 </button>
               </div>
 
-              {images.length > 0 && (
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {images.length === 0 ? (
+                <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                  No photos uploaded yet. Add at least one photo of your turf or court.
+                </p>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   {images.map((url, idx) => (
                     <div
                       key={`${url}-${idx}`}
@@ -625,7 +839,7 @@ export default function AdminGroundsManager({
                           onClick={() =>
                             setImages((prev) => prev.filter((_, i) => i !== idx))
                           }
-                          className="absolute top-1.5 right-1.5 min-w-[44px] min-h-[44px] rounded-full bg-black/75 text-white flex items-center justify-center hover:bg-red-600"
+                          className="absolute top-1.5 right-1.5 min-w-[36px] min-h-[36px] rounded-full bg-black/75 text-white flex items-center justify-center hover:bg-red-600"
                         >
                           <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
@@ -634,60 +848,24 @@ export default function AdminGroundsManager({
                   ))}
                 </div>
               )}
-            </div>
-          )}
 
-          {turfConfigMsg && (
-            <div
-              role="status"
-              className="p-3 rounded-2xl bg-lime-50 dark:bg-lime-900/20 border border-lime-300 dark:border-lime-800 flex items-center gap-2 text-xs font-bold text-lime-900 dark:text-lime-200"
-            >
-              <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{turfConfigMsg}</span>
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="submit"
-              disabled={saving || uploadingPhoto}
-              className="w-full sm:w-auto min-h-[48px] px-8 bg-zinc-900 dark:bg-[#d9f99d] text-white dark:text-zinc-950 rounded-2xl font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
-            >
-              {saving ? (
-                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <>
-                  <Plus className="w-4 h-4" aria-hidden="true" />
-                  <span>
-                    {courtCount > 1
-                      ? `Add ${courtCount} Courts`
-                      : "Add Ground / Court"}
-                  </span>
-                </>
-              )}
-            </button>
-
-            {turf && (canManageSettings || canManageQrUpi) && (
               <button
                 type="button"
                 disabled={savingTurfConfig || uploadingPhoto}
                 onClick={() => void handleSaveTurfConfig()}
-                className="w-full sm:w-auto min-h-[48px] px-6 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-900 dark:text-white border border-zinc-200 dark:border-zinc-700 rounded-2xl font-black text-xs uppercase tracking-wider inline-flex items-center justify-center gap-2 disabled:opacity-50"
+                className="w-full sm:w-auto min-h-[48px] px-8 bg-[#d9f99d] hover:bg-lime-300 text-zinc-950 rounded-2xl font-black text-xs uppercase tracking-wider inline-flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 {savingTurfConfig ? (
                   <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                 ) : (
                   <Save className="w-4 h-4" aria-hidden="true" />
                 )}
-                <span>
-                  {savingTurfConfig ? "Saving..." : "Save Photos & Advance Fee"}
-                </span>
+                <span>{savingTurfConfig ? "Saving..." : "Save Photos"}</span>
               </button>
-            )}
-          </div>
-        </form>
-        )}
-      </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {confirmDelete && (
         <div

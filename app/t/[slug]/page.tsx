@@ -379,7 +379,7 @@ export default function TurfBookingPage() {
       court,
     });
 
-    setPendingBooking({
+    const bookingDraft = {
       courtId: court.id,
       sport: sportEnum,
       date: selectedDate,
@@ -387,27 +387,37 @@ export default function TurfBookingPage() {
       endTime: newBookingEnd,
       totalAmount: pricing.totalAmount,
       reservationFee: pricing.reservationFee,
-    });
+    };
+
     setIsBookingModalOpen(false);
+    if (pricing.reservationFee <= 0) {
+      await submitUserBooking(bookingDraft, "");
+      return;
+    }
+
+    setPendingBooking(bookingDraft);
     setIsPaymentModalOpen(true);
   };
 
-  const handleConfirmPayment = async (screenshotUrl: string) => {
-    if (!publishedTurf || !user || !pendingBooking) return;
+  const submitUserBooking = async (
+    bookingDraft: NonNullable<typeof pendingBooking>,
+    screenshotUrl: string,
+  ) => {
+    if (!publishedTurf || !user) return;
 
     const customerPhone = userData?.phone || user.phoneNumber || "";
     const customerName =
       userData?.name || user.displayName || "Turf Player";
 
     const { booking } = await createBooking(publishedTurf.id, {
-      courtId: pendingBooking.courtId,
-      sport: pendingBooking.sport,
-      date: pendingBooking.date,
-      startTime: pendingBooking.startTime,
-      endTime: pendingBooking.endTime,
+      courtId: bookingDraft.courtId,
+      sport: bookingDraft.sport,
+      date: bookingDraft.date,
+      startTime: bookingDraft.startTime,
+      endTime: bookingDraft.endTime,
       userName: customerName,
       userPhone: customerPhone,
-      paymentScreenshotUrl: screenshotUrl,
+      ...(screenshotUrl ? { paymentScreenshotUrl: screenshotUrl } : {}),
     });
 
     setIsPaymentModalOpen(false);
@@ -419,12 +429,12 @@ export default function TurfBookingPage() {
 
     const adminPhone = publishedTurf.adminDetails?.phone;
     if (adminPhone) {
-      const [sh, sm] = pendingBooking.startTime.split(":").map(Number);
-      const [eh, em] = pendingBooking.endTime.split(":").map(Number);
+      const [sh, sm] = bookingDraft.startTime.split(":").map(Number);
+      const [eh, em] = bookingDraft.endTime.split(":").map(Number);
       const startHour = (sh || 0) + (sm || 0) / 60;
       const rawEnd = (eh || 0) + (em || 0) / 60;
       const endHour =
-        pendingBooking.endTime === "00:00" && startHour > 0 ? 24 : rawEnd;
+        bookingDraft.endTime === "00:00" && startHour > 0 ? 24 : rawEnd;
       const courtName = courts.find((c) => c.id === booking.courtId)?.name;
 
       const message = getAdminRequestMessage(
@@ -432,10 +442,10 @@ export default function TurfBookingPage() {
           id: booking.id,
           turfId: publishedTurf.id,
           turfName: publishedTurf.name,
-          sport: pendingBooking.sport,
+          sport: bookingDraft.sport,
           startTime: startHour,
           endTime: endHour,
-          date: pendingBooking.date,
+          date: bookingDraft.date,
           courtId: booking.courtId,
           userName: customerName,
           userPhone: customerPhone,
@@ -449,6 +459,11 @@ export default function TurfBookingPage() {
       const waLink = generateWhatsAppLink(adminPhone, message);
       window.location.href = waLink;
     }
+  };
+
+  const handleConfirmPayment = async (screenshotUrl: string) => {
+    if (!pendingBooking) return;
+    await submitUserBooking(pendingBooking, screenshotUrl);
   };
 
   return (

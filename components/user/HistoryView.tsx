@@ -49,11 +49,11 @@ export default function HistoryView({
   return (
     <section
       aria-labelledby="history-heading"
-      className="max-w-2xl mx-auto px-4 sm:px-6 pt-8 pb-32"
+      className="max-w-2xl mx-auto px-4 sm:px-6 pt-5 pb-28"
     >
       <h1
         id="history-heading"
-        className="text-3xl font-black text-zinc-900 dark:text-white mb-6 tracking-tight"
+        className="text-2xl font-black text-zinc-900 dark:text-white mb-4 tracking-tight"
       >
         My Bookings
       </h1>
@@ -113,11 +113,11 @@ export default function HistoryView({
           </p>
         </div>
       ) : (
-        <div className="space-y-8">
+        <div className="space-y-5">
           {Object.entries(groupedBookings).map(([date, dayBookings]) => (
             <div key={date}>
               <DateSeparator date={date} />
-              <div className="space-y-4">
+              <div className="space-y-2.5">
                 {dayBookings.map((booking) => (
                   <HistoryItem
                     key={`${booking.turfId || "turf"}-${booking.id}`}

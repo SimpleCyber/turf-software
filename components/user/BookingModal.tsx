@@ -470,6 +470,8 @@ export default function BookingModal({
               <Loader2 className="w-6 h-6 animate-spin" />
             ) : isAdmin ? (
               "Confirm Walk-in Booking"
+            ) : pricePreview.reservationFee <= 0 ? (
+              "Confirm Booking"
             ) : (
               `Pay ₹${pricePreview.reservationFee} Advance to Book`
             )}

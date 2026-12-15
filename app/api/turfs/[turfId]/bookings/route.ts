@@ -360,13 +360,13 @@ export async function POST(
 
       const status: Booking["status"] = isAdminBooking
         ? "CONFIRMED"
-        : parsed.paymentScreenshotUrl
+        : parsed.paymentScreenshotUrl || pricing.reservationFee <= 0
           ? "PAYMENT_SUBMITTED"
           : "HOLDING";
 
       const paymentStatus: Booking["paymentStatus"] = isAdminBooking
         ? "APPROVED"
-        : parsed.paymentScreenshotUrl
+        : parsed.paymentScreenshotUrl || pricing.reservationFee <= 0
           ? "SUBMITTED"
           : "PENDING";
 

@@ -23,6 +23,11 @@ export const SPORT_DISPLAY_META: Record<
     emoji: "🏸",
     fallbackImage: "/badminton_turf.png",
   },
+  "SWIMMING POOL": {
+    label: "Swimming Pool",
+    emoji: "🏊",
+    fallbackImage: "/football_turf.png",
+  },
 };
 
 export const PLATFORM_NAME = "TurfFlow";

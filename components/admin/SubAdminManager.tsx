@@ -27,6 +27,7 @@ import type { SubAdminPermissions } from "@/types/firebase";
 interface SubAdminManagerProps {
   turfId: string;
   turfName: string;
+  embedded?: boolean;
 }
 
 type ConfigurablePermissionKey = Exclude<
@@ -111,6 +112,7 @@ function sanitizeClientPermissions(
 export default function SubAdminManager({
   turfId,
   turfName,
+  embedded = false,
 }: SubAdminManagerProps) {
   const [members, setMembers] = useState<SerializedMember[]>([]);
   const [invites, setInvites] = useState<SerializedInvite[]>([]);
@@ -342,16 +344,24 @@ export default function SubAdminManager({
   const subAdmins = members.filter((m) => m.role === "sub_admin");
 
   return (
-    <div className="flex-1 overflow-y-auto no-scrollbar pt-6 pb-24 lg:pb-10 px-4 sm:px-6 space-y-6">
-      <div>
-        <h2 className="text-2xl sm:text-3xl font-black text-zinc-900 dark:text-white leading-tight">
-          Sub-Admin Team & Permissions
-        </h2>
-        <p className="text-xs font-bold text-zinc-600 dark:text-zinc-300 mt-1">
-          Grant staff granular permissions for {turfName}. Sub-admins can never
-          manage other sub-admins or billing.
-        </p>
-      </div>
+    <div
+      className={
+        embedded
+          ? "space-y-5"
+          : "flex-1 overflow-y-auto no-scrollbar pt-6 pb-24 lg:pb-10 px-4 sm:px-6 space-y-6"
+      }
+    >
+      {!embedded && (
+        <div>
+          <h2 className="text-2xl sm:text-3xl font-black text-zinc-900 dark:text-white leading-tight">
+            Sub-Admin Team & Permissions
+          </h2>
+          <p className="text-xs font-bold text-zinc-600 dark:text-zinc-300 mt-1">
+            Grant staff granular permissions for {turfName}. Sub-admins can never
+            manage other sub-admins or billing.
+          </p>
+        </div>
+      )}
 
       {error && (
         <div
@@ -482,27 +492,41 @@ export default function SubAdminManager({
                       className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-800/40 border border-zinc-200 dark:border-zinc-800 space-y-3"
                     >
                       <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h4 className="text-sm font-black text-zinc-900 dark:text-white truncate">
-                              {member.name}
-                            </h4>
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[11px] font-black uppercase ${
-                                member.isActive
-                                  ? "bg-emerald-100 dark:bg-emerald-900/30 text-emerald-900 dark:text-emerald-300"
-                                  : "bg-zinc-200 dark:bg-zinc-700 text-zinc-800 dark:text-zinc-200"
-                              }`}
-                            >
-                              {member.isActive ? "Active" : "Paused"}
-                            </span>
+                        <div className="flex items-start gap-3 min-w-0">
+                          {member.photoURL ? (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img
+                              src={member.photoURL}
+                              alt={member.name}
+                              className="w-10 h-10 rounded-xl object-cover border border-zinc-200 dark:border-zinc-700 shrink-0"
+                            />
+                          ) : (
+                            <div className="w-10 h-10 rounded-xl bg-zinc-200 dark:bg-zinc-700 flex items-center justify-center text-sm font-black text-zinc-800 dark:text-zinc-200 shrink-0 uppercase">
+                              {(member.name || "S").charAt(0)}
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h4 className="text-sm font-black text-zinc-900 dark:text-white truncate">
+                                {member.name}
+                              </h4>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[11px] font-black uppercase ${
+                                  member.isActive
+                                    ? "bg-emerald-100 dark:bg-emerald-900/30 text-emerald-900 dark:text-emerald-300"
+                                    : "bg-zinc-200 dark:bg-zinc-700 text-zinc-800 dark:text-zinc-200"
+                                }`}
+                              >
+                                {member.isActive ? "Active" : "Paused"}
+                              </span>
+                            </div>
+                            <p className="text-xs font-medium text-zinc-600 dark:text-zinc-300 break-all">
+                              {member.email}
+                            </p>
+                            <p className="text-xs font-bold text-zinc-700 dark:text-zinc-200 mt-0.5">
+                              {member.phone || "No phone number"}
+                            </p>
                           </div>
-                          <p className="text-xs font-medium text-zinc-600 dark:text-zinc-300 break-all">
-                            {member.email}
-                          </p>
-                          <p className="text-xs font-bold text-zinc-700 dark:text-zinc-200 mt-0.5">
-                            {member.phone || "No phone number"}
-                          </p>
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">

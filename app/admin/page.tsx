@@ -406,7 +406,8 @@ function AdminDashboardContent() {
     if (
       effectiveRole === "turf_admin" &&
       (effectivePermissions.canManageSettings ||
-        effectivePermissions.canManageQrUpi)
+        effectivePermissions.canManageQrUpi ||
+        effectivePermissions.canManageSubAdmins)
     ) {
       list.push("settings");
     }
@@ -792,12 +793,14 @@ function AdminDashboardContent() {
             effectiveRole === "turf_admin" &&
             effectiveTurf &&
             (effectivePermissions.canManageSettings ||
-              effectivePermissions.canManageQrUpi) && (
+              effectivePermissions.canManageQrUpi ||
+              effectivePermissions.canManageSubAdmins) && (
               <AdminSettings
                 key={effectiveTurf.id}
                 turf={effectiveTurf}
                 canManageSettings={effectivePermissions.canManageSettings}
                 canManageQrUpi={effectivePermissions.canManageQrUpi}
+                canManageSubAdmins={effectivePermissions.canManageSubAdmins}
                 onSaved={(updatedTurf) => {
                   setTurf(updatedTurf);
                   void refreshAuthData();
@@ -816,21 +819,45 @@ function AdminDashboardContent() {
                     </h2>
 
                     <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700 flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="text-[10px] font-bold uppercase text-zinc-500 dark:text-zinc-400">
-                          Turf Admin
-                        </p>
-                        <p className="font-black text-sm text-zinc-900 dark:text-white mt-0.5 truncate">
-                          {staffDirectory.find((m) => m.role === "turf_admin")?.name ||
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        {(() => {
+                          const owner = staffDirectory.find(
+                            (m) => m.role === "turf_admin",
+                          );
+                          const ownerName =
+                            owner?.name ||
                             effectiveTurf?.name ||
                             activeMembership?.turfName ||
-                            "Turf Admin"}
-                        </p>
-                        <p className="font-bold text-xs text-zinc-600 dark:text-zinc-300 mt-0.5">
-                          {effectiveTurf?.adminDetails?.phone ||
-                            staffDirectory.find((m) => m.role === "turf_admin")?.phone ||
-                            "—"}
-                        </p>
+                            "Turf Admin";
+                          return owner?.photoURL ? (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img
+                              src={owner.photoURL}
+                              alt={ownerName}
+                              className="w-10 h-10 rounded-xl object-cover border border-zinc-200 dark:border-zinc-700 shrink-0"
+                            />
+                          ) : (
+                            <div className="w-10 h-10 rounded-xl bg-zinc-200 dark:bg-zinc-700 flex items-center justify-center text-sm font-black text-zinc-800 dark:text-zinc-200 shrink-0 uppercase">
+                              {ownerName.charAt(0)}
+                            </div>
+                          );
+                        })()}
+                        <div className="min-w-0">
+                          <p className="text-[10px] font-bold uppercase text-zinc-500 dark:text-zinc-400">
+                            Turf Admin
+                          </p>
+                          <p className="font-black text-sm text-zinc-900 dark:text-white mt-0.5 truncate">
+                            {staffDirectory.find((m) => m.role === "turf_admin")?.name ||
+                              effectiveTurf?.name ||
+                              activeMembership?.turfName ||
+                              "Turf Admin"}
+                          </p>
+                          <p className="font-bold text-xs text-zinc-600 dark:text-zinc-300 mt-0.5">
+                            {effectiveTurf?.adminDetails?.phone ||
+                              staffDirectory.find((m) => m.role === "turf_admin")?.phone ||
+                              "—"}
+                          </p>
+                        </div>
                       </div>
                       {(effectiveTurf?.adminDetails?.phone ||
                         staffDirectory.find((m) => m.role === "turf_admin")?.phone) && (() => {
@@ -883,10 +910,10 @@ function AdminDashboardContent() {
                                       <img
                                         src={member.photoURL}
                                         alt={member.name}
-                                        className="w-9 h-9 rounded-full object-cover border border-zinc-200 dark:border-zinc-700 shrink-0"
+                                        className="w-9 h-9 rounded-xl object-cover border border-zinc-200 dark:border-zinc-700 shrink-0"
                                       />
                                     ) : (
-                                      <div className="w-9 h-9 rounded-full bg-zinc-200 dark:bg-zinc-700 flex items-center justify-center text-xs font-black text-zinc-800 dark:text-zinc-200 shrink-0 uppercase">
+                                      <div className="w-9 h-9 rounded-xl bg-zinc-200 dark:bg-zinc-700 flex items-center justify-center text-xs font-black text-zinc-800 dark:text-zinc-200 shrink-0 uppercase">
                                         {(member.name || "S").charAt(0)}
                                       </div>
                                     )}
@@ -928,19 +955,9 @@ function AdminDashboardContent() {
                   </div>
                 </div>
               ) : (
-                <>
-                  <div className="px-4 sm:px-6 pt-6">
-                    <ProfileView />
-                  </div>
-                  {effectiveRole === "turf_admin" &&
-                    effectivePermissions.canManageSubAdmins &&
-                    effectiveTurf && (
-                      <SubAdminManager
-                        turfId={effectiveTurf.id}
-                        turfName={effectiveTurf.name}
-                      />
-                    )}
-                </>
+                <div className="px-4 sm:px-6 pt-6">
+                  <ProfileView />
+                </div>
               )}
             </div>
           )}

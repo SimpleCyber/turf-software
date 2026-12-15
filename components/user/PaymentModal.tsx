@@ -87,8 +87,10 @@ export default function PaymentModal({
     }
   };
 
+  const requiresAdvance = amount > 0;
+
   const handleConfirm = async () => {
-    if (!screenshotUrl) {
+    if (requiresAdvance && !screenshotUrl) {
       setError("Please upload your payment screenshot to continue.");
       return;
     }
@@ -96,7 +98,7 @@ export default function PaymentModal({
     setLoading(true);
     setError("");
     try {
-      await onConfirm(screenshotUrl);
+      await onConfirm(screenshotUrl ?? "");
     } catch (err: unknown) {
       setError(
         err instanceof Error ? err.message : "Failed to complete booking.",
@@ -161,106 +163,116 @@ export default function PaymentModal({
             </p>
           </div>
 
-          {/* QR Code & UPI Section */}
-          <div className="flex flex-col items-center bg-zinc-50 dark:bg-zinc-900/50 p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800">
-            <div className="bg-white p-2.5 rounded-2xl shadow-sm border border-zinc-200 mb-3 overflow-hidden">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={qrImageUrl || generatedQrUrl}
-                alt={`${turfName} UPI Payment QR Code`}
-                className="w-48 h-48 sm:w-52 sm:h-52 rounded-xl object-contain"
-              />
-            </div>
+          {requiresAdvance ? (
+            <>
+              {/* QR Code & UPI Section */}
+              <div className="flex flex-col items-center bg-zinc-50 dark:bg-zinc-900/50 p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800">
+                <div className="bg-white p-2.5 rounded-2xl shadow-sm border border-zinc-200 mb-3 overflow-hidden">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={qrImageUrl || generatedQrUrl}
+                    alt={`${turfName} UPI Payment QR Code`}
+                    className="w-48 h-48 sm:w-52 sm:h-52 rounded-xl object-contain"
+                  />
+                </div>
 
-            <div className="w-full flex items-center justify-between gap-2 bg-white dark:bg-zinc-900 px-3 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700">
-              <div className="flex flex-col min-w-0">
-                <span className="text-[10px] font-black text-zinc-600 dark:text-zinc-300 uppercase tracking-wider">
-                  UPI ID
-                </span>
-                <span className="text-xs font-mono font-bold text-zinc-900 dark:text-zinc-100 select-all truncate">
-                  {cleanUpiId || "Not configured"}
-                </span>
+                <div className="w-full flex items-center justify-between gap-2 bg-white dark:bg-zinc-900 px-3 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700">
+                  <div className="flex flex-col min-w-0">
+                    <span className="text-[10px] font-black text-zinc-600 dark:text-zinc-300 uppercase tracking-wider">
+                      UPI ID
+                    </span>
+                    <span className="text-xs font-mono font-bold text-zinc-900 dark:text-zinc-100 select-all truncate">
+                      {cleanUpiId || "Not configured"}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCopyUpi}
+                    aria-label={copied ? "UPI ID copied" : "Copy UPI ID"}
+                    className="min-h-[44px] min-w-[44px] bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 rounded-xl border border-zinc-200 dark:border-zinc-700 flex items-center justify-center active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
+                  >
+                    {copied ? (
+                      <Check className="w-4 h-4 text-lime-700 dark:text-lime-400" />
+                    ) : (
+                      <Copy className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
+                <p className="text-xs text-zinc-600 dark:text-zinc-300 mt-2 text-center font-medium">
+                  Scan the QR or copy the UPI ID to pay ₹{amount} in your UPI app.
+                </p>
               </div>
+
+              {/* Native button trigger for payment proof upload (no clickable div) */}
+              <input
+                id="payment-proof-upload"
+                type="file"
+                ref={fileInputRef}
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+                onChange={handleFileChange}
+              />
               <button
                 type="button"
-                onClick={handleCopyUpi}
-                aria-label={copied ? "UPI ID copied" : "Copy UPI ID"}
-                className="min-h-[44px] min-w-[44px] bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 rounded-xl border border-zinc-200 dark:border-zinc-700 flex items-center justify-center active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
+                disabled={uploadingProof || loading}
+                onClick={() => fileInputRef.current?.click()}
+                className={`w-full min-h-[56px] border-2 border-dashed rounded-2xl px-4 py-3.5 flex items-center justify-center gap-3 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 ${
+                  screenshotUrl
+                    ? "border-lime-500 bg-lime-50 dark:bg-lime-900/20"
+                    : "border-zinc-300 dark:border-zinc-700 hover:border-lime-500 hover:bg-zinc-50 dark:hover:bg-zinc-900"
+                }`}
               >
-                {copied ? (
-                  <Check className="w-4 h-4 text-lime-700 dark:text-lime-400" />
+                {uploadingProof ? (
+                  <>
+                    <Loader2 className="w-5 h-5 text-lime-600 animate-spin shrink-0" />
+                    <span className="text-xs font-bold text-zinc-700 dark:text-zinc-200">
+                      Uploading screenshot...
+                    </span>
+                  </>
+                ) : screenshotUrl ? (
+                  <>
+                    <div className="w-8 h-8 bg-lime-200 rounded-full flex items-center justify-center shrink-0">
+                      <Check className="w-4 h-4 text-zinc-950" />
+                    </div>
+                    <div className="text-left">
+                      <p className="text-xs font-black text-lime-800 dark:text-lime-300">
+                        Screenshot Uploaded
+                      </p>
+                      <p className="text-[11px] font-bold text-zinc-600 dark:text-zinc-300">
+                        Tap to replace file
+                      </p>
+                    </div>
+                  </>
                 ) : (
-                  <Copy className="w-4 h-4" />
+                  <>
+                    <Upload
+                      className="w-5 h-5 text-zinc-600 dark:text-zinc-300 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <div className="text-left">
+                      <p className="text-xs font-black text-zinc-800 dark:text-zinc-200">
+                        Upload Payment Screenshot
+                      </p>
+                      <p className="text-[11px] font-bold text-zinc-600 dark:text-zinc-300 uppercase tracking-wider">
+                        Required (JPEG, PNG, WebP)
+                      </p>
+                    </div>
+                  </>
                 )}
               </button>
+            </>
+          ) : (
+            <div className="bg-zinc-50 dark:bg-zinc-900/50 p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 text-center">
+              <p className="text-xs font-bold text-zinc-700 dark:text-zinc-200">
+                No advance payment or screenshot required for this booking.
+              </p>
             </div>
-            <p className="text-xs text-zinc-600 dark:text-zinc-300 mt-2 text-center font-medium">
-              Scan the QR or copy the UPI ID to pay ₹{amount} in your UPI app.
-            </p>
-          </div>
-
-          {/* Native button trigger for payment proof upload (no clickable div) */}
-          <input
-            id="payment-proof-upload"
-            type="file"
-            ref={fileInputRef}
-            accept="image/jpeg,image/png,image/webp"
-            className="hidden"
-            onChange={handleFileChange}
-          />
-          <button
-            type="button"
-            disabled={uploadingProof || loading}
-            onClick={() => fileInputRef.current?.click()}
-            className={`w-full min-h-[56px] border-2 border-dashed rounded-2xl px-4 py-3.5 flex items-center justify-center gap-3 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 ${
-              screenshotUrl
-                ? "border-lime-500 bg-lime-50 dark:bg-lime-900/20"
-                : "border-zinc-300 dark:border-zinc-700 hover:border-lime-500 hover:bg-zinc-50 dark:hover:bg-zinc-900"
-            }`}
-          >
-            {uploadingProof ? (
-              <>
-                <Loader2 className="w-5 h-5 text-lime-600 animate-spin shrink-0" />
-                <span className="text-xs font-bold text-zinc-700 dark:text-zinc-200">
-                  Uploading screenshot...
-                </span>
-              </>
-            ) : screenshotUrl ? (
-              <>
-                <div className="w-8 h-8 bg-lime-200 rounded-full flex items-center justify-center shrink-0">
-                  <Check className="w-4 h-4 text-zinc-950" />
-                </div>
-                <div className="text-left">
-                  <p className="text-xs font-black text-lime-800 dark:text-lime-300">
-                    Screenshot Uploaded
-                  </p>
-                  <p className="text-[11px] font-bold text-zinc-600 dark:text-zinc-300">
-                    Tap to replace file
-                  </p>
-                </div>
-              </>
-            ) : (
-              <>
-                <Upload
-                  className="w-5 h-5 text-zinc-600 dark:text-zinc-300 shrink-0"
-                  aria-hidden="true"
-                />
-                <div className="text-left">
-                  <p className="text-xs font-black text-zinc-800 dark:text-zinc-200">
-                    Upload Payment Screenshot
-                  </p>
-                  <p className="text-[11px] font-bold text-zinc-600 dark:text-zinc-300 uppercase tracking-wider">
-                    Required (JPEG, PNG, WebP)
-                  </p>
-                </div>
-              </>
-            )}
-          </button>
+          )}
 
           <button
             type="button"
             onClick={handleConfirm}
-            disabled={loading || uploadingProof || !screenshotUrl}
+            disabled={loading || uploadingProof || (requiresAdvance && !screenshotUrl)}
             className="w-full min-h-[52px] bg-[#d9f99d] hover:bg-lime-300 disabled:opacity-50 disabled:cursor-not-allowed text-zinc-950 font-black py-3.5 rounded-2xl shadow-lg shadow-lime-400/20 active:scale-95 transition-all text-base flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-700"
           >
             {loading ? (

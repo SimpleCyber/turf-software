@@ -6,6 +6,7 @@ import {
   X,
   Check,
   AlertCircle,
+  ChevronRight,
   Clock,
   Loader2,
   Phone,
@@ -370,14 +371,23 @@ export default function ReviewModal({
           {isConfirmed && (
             !isAdmin && booking.turfSlug ? (
               <Link
-                href={`/t/${booking.turfSlug}?cal=1&sport=${encodeURIComponent(String(booking.sport || "Football"))}${booking.date ? `&date=${encodeURIComponent(booking.date)}` : ""}`}
+                href={`/t/${booking.turfSlug}?sport=${encodeURIComponent(
+                  String(booking.sport || "Football").charAt(0).toUpperCase() +
+                    String(booking.sport || "Football").slice(1).toLowerCase(),
+                )}&cal=1${booking.date ? `&date=${encodeURIComponent(booking.date)}` : ""}`}
                 onClick={onClose}
-                className="p-3 bg-lime-50 dark:bg-lime-900/20 border border-lime-200 dark:border-lime-900/40 rounded-xl flex items-center gap-2.5 hover:bg-lime-100 dark:hover:bg-lime-900/30 transition-colors"
+                className="p-3 bg-lime-50 dark:bg-lime-900/20 border border-lime-200 dark:border-lime-900/40 rounded-xl flex items-center justify-between gap-2.5 hover:bg-lime-100 dark:hover:bg-lime-900/30 transition-colors"
               >
-                <Check className="w-4 h-4 text-lime-700 dark:text-lime-400 shrink-0" />
-                <p className="text-xs font-black uppercase text-lime-800 dark:text-lime-300 tracking-wider">
-                  Booking Confirmed
-                </p>
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Check className="w-4 h-4 text-lime-700 dark:text-lime-400 shrink-0" />
+                  <p className="text-xs font-black uppercase text-lime-800 dark:text-lime-300 tracking-wider">
+                    Booking Confirmed
+                  </p>
+                </div>
+                <ChevronRight
+                  className="w-4 h-4 text-lime-700 dark:text-lime-400 shrink-0"
+                  aria-hidden="true"
+                />
               </Link>
             ) : (
               <div className="p-3 bg-lime-50 dark:bg-lime-900/20 border border-lime-200 dark:border-lime-900/40 rounded-xl flex items-center gap-2.5">
@@ -392,14 +402,23 @@ export default function ReviewModal({
           {isPending && !isAdmin && (
             booking.turfSlug ? (
               <Link
-                href={`/t/${booking.turfSlug}?cal=1&sport=${encodeURIComponent(String(booking.sport || "Football"))}${booking.date ? `&date=${encodeURIComponent(booking.date)}` : ""}`}
+                href={`/t/${booking.turfSlug}?sport=${encodeURIComponent(
+                  String(booking.sport || "Football").charAt(0).toUpperCase() +
+                    String(booking.sport || "Football").slice(1).toLowerCase(),
+                )}&cal=1${booking.date ? `&date=${encodeURIComponent(booking.date)}` : ""}`}
                 onClick={onClose}
-                className="p-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-900/40 rounded-xl flex items-center gap-2.5 hover:bg-amber-100 dark:hover:bg-amber-900/30 transition-colors"
+                className="p-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-900/40 rounded-xl flex items-center justify-between gap-2.5 hover:bg-amber-100 dark:hover:bg-amber-900/30 transition-colors"
               >
-                <Clock className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
-                <p className="text-xs font-black uppercase text-amber-800 dark:text-amber-300 tracking-wider">
-                  Booking Pending
-                </p>
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Clock className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
+                  <p className="text-xs font-black uppercase text-amber-800 dark:text-amber-300 tracking-wider">
+                    Booking Pending
+                  </p>
+                </div>
+                <ChevronRight
+                  className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0"
+                  aria-hidden="true"
+                />
               </Link>
             ) : (
               <div className="p-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-900/40 rounded-xl flex items-center gap-2.5">
