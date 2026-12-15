@@ -694,6 +694,24 @@ export default function AdminGroundsManager({
                 className="w-full min-h-[36px] bg-transparent font-black text-zinc-900 dark:text-white outline-none text-sm"
               />
             </div>
+
+            {turf && canManageQrUpi && (
+              <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-200 dark:border-zinc-800">
+                <label
+                  htmlFor="add-court-advance-amount"
+                  className="text-[11px] font-black text-zinc-700 dark:text-zinc-300 uppercase block mb-1"
+                >
+                  Advance Fee (₹)
+                </label>
+                <NumericInput
+                  id="add-court-advance-amount"
+                  min={0}
+                  value={advancePayment}
+                  onChange={setAdvancePayment}
+                  className="w-full min-h-[36px] bg-transparent font-black text-zinc-900 dark:text-white outline-none text-sm"
+                />
+              </div>
+            )}
           </div>
 
           <fieldset className="space-y-2.5">
