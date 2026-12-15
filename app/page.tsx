@@ -1,419 +1,471 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import { SportType } from "./types";
-import { CATEGORIES, TURFS } from "./constants";
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  Building2,
+  Clock,
+  Home as HomeIcon,
+  Loader2,
+  LogIn,
+  ShieldCheck,
+  User as UserIcon,
+} from "lucide-react";
+import type { Booking, TurfSummaryCard } from "./types";
+import { DEFAULT_TURF_IMAGE, PLATFORM_NAME } from "./constants";
 import BottomNav from "@/components/user/BottomNav";
 import HomeView from "@/components/user/HomeView";
-import BookingView from "@/components/user/BookingView";
 import HistoryView from "@/components/user/HistoryView";
 import ProfileView from "@/components/ProfileView";
-import BookingModal from "@/components/user/BookingModal";
-import PhoneModal from "@/components/user/PhoneModal";
-import { useAuth } from "@/contexts/AuthContext";
-import { createBooking } from "@/services/bookingService";
 import LoginModal from "@/components/LoginModal";
-import { useRouter } from "next/navigation";
-import { getGlobalSettings } from "@/services/settingsService";
-import {
-  generateWhatsAppLink,
-  getAdminRequestMessage,
-} from "@/lib/whatsappUtils";
-import { useBookings } from "@/hooks/useBookings";
-import { useCourts } from "@/hooks/useCourts";
-import { getCourtHourlyRate, getCourtsForSport } from "@/services/courtService";
-import PaymentModal from "@/components/user/PaymentModal";
 import ReviewModal from "@/components/ReviewModal";
+import { useAuth } from "@/contexts/AuthContext";
+import { useRecentTurfs } from "@/hooks/useRecentTurfs";
+import { getPublishedTurfs } from "@/services/turfService";
+import { getUserBookings } from "@/services/bookingService";
+import type { PublicTurfProjection, SerializedBooking } from "@/types/firebase";
 
-export default function Home() {
-  const { user, userData, isAdmin, isSuperAdmin } = useAuth();
+function toTurfSummaryCard(turf: PublicTurfProjection): TurfSummaryCard | null {
+  if (turf.status !== "published") return null;
+  return {
+    turfId: turf.id,
+    slug: turf.slug,
+    name: turf.name,
+    city: turf.location?.city || "",
+    sports: turf.availableSports || [],
+    coverImage: turf.images?.[0] || DEFAULT_TURF_IMAGE,
+    minPrice: turf.minPrice ?? 0,
+    status: turf.status,
+  };
+}
+
+function serializeBookingForHistory(item: SerializedBooking): Booking {
+  const startDate = new Date(item.startTime);
+  const endDate = new Date(item.endTime);
+  const startHour = startDate.getHours() + startDate.getMinutes() / 60;
+  const rawEndHour = endDate.getHours() + endDate.getMinutes() / 60;
+  const endHour =
+    rawEndHour === 0 && item.endTime > item.startTime ? 24 : rawEndHour;
+
+  return {
+    id: item.id,
+    turfId: item.turfId,
+    turfName: item.turfName,
+    turfSlug: item.turfSlug,
+    userId: item.userId,
+    userName: item.userName,
+    userPhone: item.userPhone,
+    sport: item.sport,
+    startTime: startHour,
+    endTime: endHour,
+    startTimestamp: item.startTime,
+    endTimestamp: item.endTime,
+    amount: item.totalAmount,
+    courtId: item.courtId,
+    date: item.date,
+    status: item.status,
+    totalAmount: item.totalAmount,
+    reservationFee: item.reservationFee,
+    remainingAmount: item.remainingAmount,
+    isRemainingPaid: item.isRemainingPaid,
+    paymentScreenshotUrl: item.paymentScreenshotUrl,
+    paymentStatus: item.paymentStatus,
+    rejectionReason: item.rejectionReason,
+    isAdminBooking: item.isAdminBooking,
+  };
+}
+
+/**
+ * Multi-tenant TurfFlow home page (`/`).
+ * Displays Recently Visited Turfs (`useRecentTurfs`), search-filtered Published Turfs
+ * (`GET /api/turfs`), cross-turf player booking history (`GET /api/users/me/bookings`),
+ * and profile management.
+ */
+export default function HomePage() {
   const router = useRouter();
-
-  useEffect(() => {
-    if (isSuperAdmin) {
-      router.push("/super-admin");
-    } else if (isAdmin) {
-      router.push("/admin");
-    }
-  }, [isAdmin, isSuperAdmin, router]);
-  const [view, setView] = useState<"home" | "booking" | "history" | "profile">(
-    "home",
-  );
-  const [selectedSport, setSelectedSport] = useState("Football");
-  const [selectedCourtId, setSelectedCourtId] = useState("");
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const {
+    user,
+    loading: authLoading,
+    isSuperAdmin,
+    isNewUser,
+    adminTurfs,
+    clearNewUserFlag,
+  } = useAuth();
+  const [view, setView] = useState<"home" | "history" | "profile">("home");
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
-  const getNextHourTimes = () => {
-    const now = new Date();
-    const nextHour = (now.getHours() + 1) % 24;
-    const endHour = (nextHour + 1) % 24;
-    return {
-      start: `${nextHour.toString().padStart(2, "0")}:00`,
-      end: `${endHour.toString().padStart(2, "0")}:00`,
-    };
-  };
 
-  const [newBookingStart, setNewBookingStart] = useState("");
-  const [newBookingEnd, setNewBookingEnd] = useState("");
-
+  // Directly open the Super Admin portal when signed in with a configured SUPER_ADMIN_EMAILS account
   useEffect(() => {
-    const { start, end } = getNextHourTimes();
-    setNewBookingStart(start);
-    setNewBookingEnd(end);
-  }, []);
+    if (!authLoading && user && isSuperAdmin) {
+      router.replace("/super-admin");
+    }
+  }, [authLoading, user, isSuperAdmin, router]);
 
-  const { groundBookings, allBookings, loading: bookingsLoading } = useBookings(user);
-  const { courts, loading: courtsLoading } = useCourts();
-  const sportCourts = getCourtsForSport(courts, selectedSport);
-  const availableSports = Array.from(
-    new Set(
-      courts
-        .filter((c) => c.isActive)
-        .flatMap((c) => c.allowedSports || []),
-    ),
+  // Recently Visited Turfs (up to 8, reconciled against live published status)
+  const { recentTurfs, loading: recentLoading } = useRecentTurfs();
+
+  // Published Turfs discovery (cursor-paginated, limit 12)
+  const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [publishedTurfs, setPublishedTurfs] = useState<TurfSummaryCard[]>([]);
+  const [publishedCursor, setPublishedCursor] = useState<string | null>(null);
+  const [publishedLoading, setPublishedLoading] = useState(true);
+  const [loadingMoreTurfs, setLoadingMoreTurfs] = useState(false);
+  const [publishedError, setPublishedError] = useState<string | null>(null);
+
+  // Player booking history across all turfs
+  const [historyBookings, setHistoryBookings] = useState<Booking[]>([]);
+  const [historyCursor, setHistoryCursor] = useState<string | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyLoadingMore, setHistoryLoadingMore] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [reviewingBooking, setReviewingBooking] = useState<Booking | null>(
+    null,
   );
 
-  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
-  const [pendingBookingData, setPendingBookingData] = useState<{
-    start: Date;
-    end: Date;
-    sport: SportType;
-    courtId?: string;
-  } | null>(null);
-  const [advancePayment, setAdvancePayment] = useState(70);
-  const [upiId, setUpiId] = useState("upiid@5enter");
-  const [adminPhone, setAdminPhone] = useState("");
-  const [priceCricket, setPriceCricket] = useState(400);
-  const [priceFootball, setPriceFootball] = useState(400);
-  const [priceBadminton, setPriceBadminton] = useState(300);
-  const [openHour, setOpenHour] = useState(0);
-  const [closeHour, setCloseHour] = useState(24);
-  const [qrImageUrl, setQrImageUrl] = useState("");
-  const [reviewingBooking, setReviewingBooking] = useState<any | null>(null);
+  // Debounce search input before hitting `/api/turfs`
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedQuery(searchQuery.trim());
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  const loadPublishedTurfs = useCallback(
+    async (opts: { cursor?: string | null; append?: boolean } = {}) => {
+      const append = Boolean(opts.append);
+      if (append) {
+        setLoadingMoreTurfs(true);
+      } else {
+        setPublishedLoading(true);
+      }
+      setPublishedError(null);
+
+      try {
+        const res = await getPublishedTurfs({
+          limit: 12,
+          cursor: opts.cursor ?? null,
+          q: debouncedQuery || null,
+        });
+        const cards = (res.turfs || [])
+          .map(toTurfSummaryCard)
+          .filter((item): item is TurfSummaryCard => item !== null);
+
+        setPublishedTurfs((prev) => (append ? [...prev, ...cards] : cards));
+        setPublishedCursor(res.nextCursor ?? null);
+      } catch (err) {
+        setPublishedError(
+          err instanceof Error
+            ? err.message
+            : "Failed to load published turfs.",
+        );
+      } finally {
+        setPublishedLoading(false);
+        setLoadingMoreTurfs(false);
+      }
+    },
+    [debouncedQuery],
+  );
 
   useEffect(() => {
-    getGlobalSettings().then((settings) => {
-      setAdvancePayment(settings.advancePaymentAmount);
-      setUpiId(settings.upiId || "upiid@5enter");
-      setAdminPhone(settings.adminPhone || "9000000000");
-      setPriceCricket(settings.priceCricket || 400);
-      setPriceFootball(settings.priceFootball || 400);
-      setPriceBadminton(settings.priceBadminton || 300);
-      setOpenHour(settings.openHour ?? 0);
-      setCloseHour(Math.min(24, settings.closeHour ?? 24));
-      setQrImageUrl(settings.qrImageUrl || "");
-    });
-  }, []);
-
-  const getGroundKey = (s: string) =>
-    s === "Cricket" || s === "Football" ? "Football" : "Badminton";
-
-  const handleInitiateBooking = async () => {
-    if (!user) {
-      setView("profile");
-      setIsModalOpen(false);
-      return;
-    }
-
-    const startParts = newBookingStart.split(":");
-    const endParts = newBookingEnd.split(":");
-
-    const today = new Date();
-    const startDate = new Date(today);
-    startDate.setHours(parseInt(startParts[0]), parseInt(startParts[1]), 0, 0);
-
-    const endHourVal = parseInt(endParts[0]);
-    const endMinVal = parseInt(endParts[1]);
-    const endDate = new Date(today);
-    if (
-      endHourVal === 0 &&
-      endMinVal === 0 &&
-      (startDate.getHours() > 0 || startDate.getMinutes() > 0)
-    ) {
-      endDate.setHours(24, 0, 0, 0);
-    } else {
-      endDate.setHours(endHourVal, endMinVal, 0, 0);
-    }
-
-    console.log(
-      `[handleInitiateBooking] Initiating for ${selectedSport}: ${startDate.toLocaleString()} to ${endDate.toLocaleString()}`,
-    );
-
-    if (endDate <= startDate) {
-      throw new Error("End time must be after start time");
-    }
-
-    const specificCourtId = selectedCourtId || sportCourts[0]?.id;
-
-    // Store booking data and open payment modal
-    setPendingBookingData({
-      start: startDate,
-      end: endDate,
-      sport: selectedSport.toUpperCase() as SportType,
-      courtId: specificCourtId,
-    });
-    setIsModalOpen(false);
-    setIsPaymentModalOpen(true);
-  };
-
-  const handleConfirmPayment = async (screenshotBase64: string) => {
-    if (!user || !pendingBookingData) return;
-
-    let imageUrl = screenshotBase64;
-
-    // Upload to Cloudinary if it's a base64 string
-    if (screenshotBase64.startsWith("data:image/")) {
-      try {
-        const uploadRes = await fetch("/api/upload", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ image: screenshotBase64 }),
-        });
-        const uploadData = await uploadRes.json();
-        if (uploadData.url) {
-          imageUrl = uploadData.url;
-        } else {
-          console.error("Cloudinary upload failed:", uploadData.error);
+    let cancelled = false;
+    Promise.resolve()
+      .then(() => {
+        if (!cancelled) {
+          return loadPublishedTurfs({ append: false });
         }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [loadPublishedTurfs]);
+
+  const loadUserHistory = useCallback(
+    async (opts: { cursor?: string | null; append?: boolean } = {}) => {
+      if (!user) {
+        setHistoryBookings([]);
+        setHistoryCursor(null);
+        setHistoryLoading(false);
+        return;
+      }
+
+      const append = Boolean(opts.append);
+      if (append) {
+        setHistoryLoadingMore(true);
+      } else {
+        setHistoryLoading(true);
+      }
+      setHistoryError(null);
+
+      try {
+        const res = await getUserBookings({
+          limit: 25,
+          cursor: opts.cursor ?? null,
+        });
+        const items = (res.bookings || []).map(serializeBookingForHistory);
+        setHistoryBookings((prev) => (append ? [...prev, ...items] : items));
+        setHistoryCursor(res.nextCursor ?? null);
       } catch (err) {
-        console.error("Failed to upload to Cloudinary:", err);
+        setHistoryError(
+          err instanceof Error ? err.message : "Failed to load booking history.",
+        );
+      } finally {
+        setHistoryLoading(false);
+        setHistoryLoadingMore(false);
       }
-    }
+    },
+    [user],
+  );
 
-    const { success, error } = await createBooking(
-      user.uid,
-      userData?.name || "User",
-      userData?.phone || user.phoneNumber || "",
-      pendingBookingData.sport,
-      pendingBookingData.start,
-      pendingBookingData.end,
-      pendingBookingData.courtId,
-      imageUrl,
+  useEffect(() => {
+    if (view !== "history" || !user) return;
+    let cancelled = false;
+    Promise.resolve()
+      .then(() => {
+        if (!cancelled) {
+          return loadUserHistory({ append: false });
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [view, user, loadUserHistory]);
+
+  if (!authLoading && user && isSuperAdmin) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#f8fafc] dark:bg-zinc-950">
+        <Loader2 className="w-8 h-8 text-lime-600 animate-spin" />
+      </div>
     );
-
-    console.log(`[handleConfirmPayment] Result:`, { success, error });
-
-    if (success) {
-      if (adminPhone) {
-        // Construct a temporal booking object for the message
-        const tempBooking = {
-          sport: pendingBookingData.sport,
-          startTime:
-            pendingBookingData.start.getHours() +
-            pendingBookingData.start.getMinutes() / 60,
-          endTime:
-            pendingBookingData.end.getHours() +
-            pendingBookingData.end.getMinutes() / 60,
-          userName: userData?.name || user?.displayName || "User",
-          userPhone: userData?.phone || user?.phoneNumber || "",
-          court: pendingBookingData.courtId?.includes("_1")
-            ? 1
-            : pendingBookingData.courtId?.includes("_2")
-              ? 2
-              : undefined,
-        } as any;
-
-        const message = getAdminRequestMessage(tempBooking);
-        const link = generateWhatsAppLink(adminPhone, message);
-
-        // Use window.location.href instead of window.open to avoid pop-up blockers
-        // and ensure reliable redirect on mobile devices
-        window.location.href = link;
-      }
-      setIsPaymentModalOpen(false);
-      setPendingBookingData(null);
-      // Stay on current view or the redirect will take over
-    } else {
-      throw new Error(error);
-    }
-  };
-
-  const handleSlotClick = (hour: number, courtId: string) => {
-    if (!user) {
-      setView("profile");
-      return;
-    }
-
-    const now = new Date();
-    let startMinute = 0;
-    if (hour === now.getHours() && now.getMinutes() > 0) {
-      startMinute = Math.min(45, Math.ceil(now.getMinutes() / 15) * 15);
-    }
-
-    const startStr = `${hour.toString().padStart(2, "0")}:${startMinute.toString().padStart(2, "0")}`;
-    const endHour = Math.min(closeHour, hour + 1);
-    const endMinute = endHour === closeHour ? 0 : startMinute;
-    const endStr = `${endHour.toString().padStart(2, "0")}:${endMinute.toString().padStart(2, "0")}`;
-
-    setNewBookingStart(startStr);
-    setNewBookingEnd(endStr);
-    setSelectedCourtId(courtId);
-    setIsModalOpen(true);
-  };
+  }
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] dark:bg-zinc-950 font-sans overflow-hidden">
-      {/* ... (background and views) */}
-      {view === "home" && (
-        <HomeView
-          categories={CATEGORIES.filter((c) =>
-            availableSports.includes(c.name.toUpperCase() as SportType),
-          )}
-          turfs={TURFS.filter((t) =>
-            availableSports.includes(t.sport.toUpperCase() as SportType),
-          ).map((t) => {
-            const matchingCourt = getCourtsForSport(courts, t.sport)[0];
-            return {
-              ...t,
-              price: getCourtHourlyRate(matchingCourt, t.sport, {
-                cricket: priceCricket,
-                football: priceFootball,
-                badminton: priceBadminton,
-              }),
-            };
-          })}
-          availableSports={availableSports}
-          loading={courtsLoading}
-          onOpenBooking={(s) => {
-            setSelectedSport(s);
-            const { start, end } = getNextHourTimes();
-            setNewBookingStart(start);
-            setNewBookingEnd(end);
-            setView("booking");
-          }}
-        />
-      )}
-      {view === "booking" && (
-        <BookingView
-          selectedSport={selectedSport}
-          courts={sportCourts}
-          allBookings={allBookings}
-          loading={courtsLoading || bookingsLoading}
-          currentUserId={user?.uid}
-          openHour={openHour}
-          closeHour={closeHour}
-          onBack={() => setView("home")}
-          onOpenModal={() => {
-            if (!user) {
-              setView("profile");
-            } else {
-              const { start, end } = getNextHourTimes();
-              setNewBookingStart(start);
-              setNewBookingEnd(end);
-              setSelectedCourtId(sportCourts[0]?.id || "");
-              setIsModalOpen(true);
-            }
-          }}
-          onBookingClick={(booking) => {
-            if (booking.userId === user?.uid) {
-              setReviewingBooking(booking);
-            }
-          }}
-          onSlotClick={handleSlotClick}
-        />
-      )}
-      {view === "history" && (
-        <HistoryView
-          groundBookings={groundBookings}
-          userId={user?.uid}
-          onBookingClick={(booking) => {
-            if (booking.userId === user?.uid) {
-              setReviewingBooking(booking);
-            }
-          }}
-        />
-      )}
-      {/* Auto-open login modal if user is not logged in and tries to view history */}
-      {view === "history" && !user && !isLoginModalOpen && (
-        <div className="hidden">
-          {(() => {
-            setIsLoginModalOpen(true);
-            return null;
-          })()}
+    <div className="min-h-screen bg-[#f8fafc] dark:bg-zinc-950 font-sans text-zinc-900 dark:text-white">
+      {/* Semantic Top Header & Navigation */}
+      <header className="sticky top-0 z-30 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md border-b border-zinc-200 dark:border-zinc-800">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => setView("home")}
+            className="min-h-[44px] flex items-center gap-2.5 text-left rounded-xl px-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
+          >
+            <span className="w-9 h-9 rounded-xl bg-[#d9f99d] text-zinc-950 flex items-center justify-center font-black text-base shadow-sm">
+              T
+            </span>
+            <span className="font-black text-lg tracking-tight">
+              {PLATFORM_NAME}
+            </span>
+          </button>
+
+          <nav
+            aria-label="Primary navigation"
+            className="flex items-center gap-1.5 sm:gap-2"
+          >
+            <button
+              type="button"
+              onClick={() => setView("home")}
+              aria-current={view === "home" ? "page" : undefined}
+              className={`hidden md:inline-flex min-h-[44px] items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 ${
+                view === "home"
+                  ? "bg-[#1e293b] text-lime-400"
+                  : "text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+              }`}
+            >
+              <HomeIcon className="w-4 h-4" aria-hidden="true" />
+              <span>Home</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setView("history")}
+              aria-current={view === "history" ? "page" : undefined}
+              className={`hidden md:inline-flex min-h-[44px] items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 ${
+                view === "history"
+                  ? "bg-[#1e293b] text-lime-400"
+                  : "text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+              }`}
+            >
+              <Clock className="w-4 h-4" aria-hidden="true" />
+              <span>My Bookings</span>
+            </button>
+
+            {adminTurfs.length > 0 && (
+              <Link
+                href="/admin"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-black text-zinc-900 dark:text-white hover:border-lime-500 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 whitespace-nowrap"
+              >
+                <Building2 className="w-4 h-4" aria-hidden="true" />
+                <span>Admin</span>
+              </Link>
+            )}
+
+            {isSuperAdmin && (
+              <Link
+                href="/super-admin"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-black text-zinc-900 dark:text-white hover:border-lime-500 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 whitespace-nowrap"
+              >
+                <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                <span>Inspector</span>
+              </Link>
+            )}
+
+            {user ? (
+              <button
+                type="button"
+                onClick={() => setView("profile")}
+                aria-label="Open Profile"
+                aria-current={view === "profile" ? "page" : undefined}
+                className={`hidden md:inline-flex min-h-[44px] items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 ${
+                  view === "profile"
+                    ? "bg-[#1e293b] text-lime-400"
+                    : "text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                }`}
+              >
+                <UserIcon className="w-4 h-4" aria-hidden="true" />
+                <span>Profile</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setIsLoginModalOpen(true)}
+                className="hidden md:inline-flex min-h-[44px] items-center gap-1.5 px-3.5 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs font-black text-zinc-900 dark:text-white hover:border-lime-500 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
+              >
+                <LogIn className="w-4 h-4" aria-hidden="true" />
+                <span>Sign In</span>
+              </button>
+            )}
+          </nav>
         </div>
-      )}
-      {view === "profile" && <ProfileView />}
+      </header>
+
+      <main>
+        {view === "home" && (
+          <HomeView
+            recentTurfs={recentTurfs}
+            recentLoading={recentLoading}
+            publishedTurfs={publishedTurfs}
+            publishedLoading={publishedLoading}
+            loadingMore={loadingMoreTurfs}
+            hasMore={Boolean(publishedCursor)}
+            publishedError={publishedError}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            onLoadMore={() =>
+              void loadPublishedTurfs({
+                cursor: publishedCursor,
+                append: true,
+              })
+            }
+            onRetryPublished={() => void loadPublishedTurfs({ append: false })}
+          />
+        )}
+
+        {view === "history" && (
+          <HistoryView
+            bookings={historyBookings}
+            isSignedIn={Boolean(user)}
+            loading={historyLoading}
+            loadingMore={historyLoadingMore}
+            hasMore={Boolean(historyCursor)}
+            error={historyError}
+            onBookingClick={(booking) => setReviewingBooking(booking)}
+            onLoadMore={() =>
+              void loadUserHistory({ cursor: historyCursor, append: true })
+            }
+            onRequestSignIn={() => setIsLoginModalOpen(true)}
+          />
+        )}
+
+        {view === "profile" && <ProfileView />}
+      </main>
+
+      <BottomNav view={view} setView={setView} />
+
       {reviewingBooking && (
         <ReviewModal
           booking={reviewingBooking}
-          adminPhone={adminPhone}
+          turfId={reviewingBooking.turfId}
+          turfName={reviewingBooking.turfName}
+          isAdmin={false}
           onClose={() => setReviewingBooking(null)}
           onUpdate={() => setReviewingBooking(null)}
         />
       )}
 
-      <BottomNav view={view} setView={setView} />
-
-      {isModalOpen && (
-        <BookingModal
-          selectedSport={selectedSport}
-          setSelectedSport={setSelectedSport}
-          courts={sportCourts}
-          selectedCourtId={selectedCourtId || sportCourts[0]?.id || ""}
-          setSelectedCourtId={setSelectedCourtId}
-          newBookingStart={newBookingStart}
-          setNewBookingStart={setNewBookingStart}
-          newBookingEnd={newBookingEnd}
-          setNewBookingEnd={setNewBookingEnd}
-          onClose={() => setIsModalOpen(false)}
-          onConfirm={handleInitiateBooking}
-          existingBookings={allBookings.filter((b) => {
-            if (b.startTimestamp && b.endTimestamp) {
-              const gStart = new Date();
-              gStart.setHours(openHour, 0, 0, 0);
-              const gEnd = new Date();
-              gEnd.setHours(closeHour, 0, 0, 0);
-              return (
-                b.endTimestamp > gStart.getTime() &&
-                b.startTimestamp < gEnd.getTime()
-              );
-            }
-            const now = new Date();
-            const todayISO = `${now.getFullYear()}-${(now.getMonth() + 1).toString().padStart(2, "0")}-${now.getDate().toString().padStart(2, "0")}`;
-            return b.date === todayISO;
-          })}
-          reservationFee={advancePayment}
-          openHour={openHour}
-          closeHour={closeHour}
-          availableSports={availableSports}
-          calculateAmount={(s, e, sp, court) => {
-            const hRate = getCourtHourlyRate(court, sp, {
-              cricket: priceCricket,
-              football: priceFootball,
-              badminton: priceBadminton,
-            });
-            const startH =
-              parseInt(s.split(":")[0]) + parseInt(s.split(":")[1]) / 60;
-            const rawEndH =
-              parseInt(e.split(":")[0]) + parseInt(e.split(":")[1]) / 60;
-            const endH = e === "00:00" && startH > 0 ? 24 : rawEndH;
-            return Math.max(0, (endH - startH) * hRate);
-          }}
-        />
-      )}
-
-      {isPaymentModalOpen && pendingBookingData && (
-        <PaymentModal
-          amount={advancePayment}
-          sport={pendingBookingData.sport}
-          userPhone={userData?.phone || user?.phoneNumber || ""}
-          upiId={upiId}
-          qrImageUrl={qrImageUrl}
-          onClose={() => setIsPaymentModalOpen(false)}
-          onConfirm={handleConfirmPayment}
-        />
-      )}
-
-      {/* Mandatory Phone Prompt */}
-      {user && userData && !userData.phone && <PhoneModal />}
-
       <LoginModal
         isOpen={isLoginModalOpen}
-        onClose={() => {
-          setIsLoginModalOpen(false);
-          if (!user) setView("home");
-        }}
+        onClose={() => setIsLoginModalOpen(false)}
       />
+
+      {user && isNewUser && !isSuperAdmin && adminTurfs.length === 0 && (
+        <div
+          className="fixed inset-0 bg-black/70 backdrop-blur-md z-[110] flex items-center justify-center p-4"
+          role="presentation"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="new-user-choice-title"
+            className="bg-white dark:bg-zinc-950 w-full max-w-sm rounded-[32px] p-6 sm:p-7 shadow-2xl border border-zinc-200 dark:border-zinc-800 space-y-5"
+          >
+            <div>
+              <p className="text-[10px] font-black uppercase tracking-widest text-lime-600 dark:text-lime-400">
+                Welcome
+              </p>
+              <h2
+                id="new-user-choice-title"
+                className="text-2xl font-black text-zinc-900 dark:text-white mt-0.5"
+              >
+                How would you like to continue?
+              </h2>
+              <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400 mt-1">
+                Choose whether you want to register your own turf or book slots
+                as a player.
+              </p>
+            </div>
+
+            <div className="space-y-3">
+              <button
+                type="button"
+                onClick={() => {
+                  clearNewUserFlag();
+                  router.push("/onboarding");
+                }}
+                className="w-full p-4 rounded-2xl bg-[#d9f99d] hover:bg-lime-300 text-zinc-950 flex items-center gap-3.5 text-left transition-all active:scale-[0.98] shadow-sm"
+              >
+                <div className="w-11 h-11 rounded-xl bg-white/80 flex items-center justify-center shrink-0">
+                  <Building2 className="w-5 h-5 text-zinc-950" />
+                </div>
+                <div>
+                  <p className="text-sm font-black">Turf Registration</p>
+                  <p className="text-[11px] font-bold text-zinc-700">
+                    Set up your venue, courts &amp; QR code
+                  </p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => clearNewUserFlag()}
+                className="w-full p-4 rounded-2xl bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-900 dark:text-white border border-zinc-200 dark:border-zinc-800 flex items-center gap-3.5 text-left transition-all active:scale-[0.98]"
+              >
+                <div className="w-11 h-11 rounded-xl bg-white dark:bg-zinc-800 flex items-center justify-center shrink-0">
+                  <UserIcon className="w-5 h-5 text-zinc-700 dark:text-zinc-200" />
+                </div>
+                <div>
+                  <p className="text-sm font-black">User</p>
+                  <p className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400">
+                    Browse turfs &amp; book slots
+                  </p>
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

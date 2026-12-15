@@ -1,5 +1,8 @@
-import { MetadataRoute } from "next";
+import type { MetadataRoute } from "next";
 
+/**
+ * Crawler directives: allow public discovery and `/t/[slug]`, block private portals and APIs.
+ */
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: {

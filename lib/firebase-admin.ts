@@ -1,26 +1,142 @@
 import {
-  initializeApp,
-  getApps,
   cert,
-  App,
-  ServiceAccount,
+  getApps,
+  initializeApp,
+  type App,
+  type ServiceAccount,
 } from "firebase-admin/app";
-import { getFirestore, Firestore } from "firebase-admin/firestore";
-import { getAuth, Auth } from "firebase-admin/auth";
+import { getAuth, type Auth } from "firebase-admin/auth";
+import { getFirestore, type Firestore } from "firebase-admin/firestore";
+import { ServiceUnavailableError } from "@/lib/server/errors";
 
-const serviceAccount: ServiceAccount = {
-  projectId: process.env.FIREBASE_PROJECT_ID,
-  clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
-  privateKey: process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, "\n"),
-};
+export interface TestAdminOverrides {
+  db?: Firestore | object | null;
+  auth?: Auth | object | null;
+}
 
-const adminApp: App =
-  getApps().length === 0 && serviceAccount.clientEmail
-    ? initializeApp({ credential: cert(serviceAccount) })
-    : getApps()[0];
+declare global {
+  var __turfAdminOverride: TestAdminOverrides | undefined;
+}
 
-export const adminDb: Firestore | null = adminApp
-  ? getFirestore(adminApp)
+let cachedApp: App | null = null;
+let cachedDb: Firestore | null = null;
+let cachedAuth: Auth | null = null;
+
+function isTestEnvironment(): boolean {
+  return process.env.NODE_ENV === "test";
+}
+
+function getServiceAccountFromEnv(): ServiceAccount | null {
+  const projectId = process.env.FIREBASE_PROJECT_ID?.trim();
+  const clientEmail = process.env.FIREBASE_CLIENT_EMAIL?.trim();
+  const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, "\n").trim();
+
+  if (!projectId || !clientEmail || !privateKey) {
+    return null;
+  }
+
+  return {
+    projectId,
+    clientEmail,
+    privateKey,
+  };
+}
+
+function getOrInitializeAdminApp(): App | null {
+  if (cachedApp) {
+    return cachedApp;
+  }
+
+  const existing = getApps();
+  if (existing.length > 0) {
+    cachedApp = existing[0];
+    return cachedApp;
+  }
+
+  const serviceAccount = getServiceAccountFromEnv();
+  if (!serviceAccount) {
+    return null;
+  }
+
+  cachedApp = initializeApp({
+    credential: cert(serviceAccount),
+  });
+  return cachedApp;
+}
+
+/**
+ * Registers in-memory Firestore/Auth test doubles strictly during Vitest runs
+ * (`NODE_ENV === "test"`). Throws immediately in any non-test environment so
+ * zero backdoors can exist in development or production builds.
+ */
+export function setTestAdminOverrides(
+  overrides: TestAdminOverrides | null,
+): void {
+  if (!isTestEnvironment()) {
+    throw new Error(
+      "setTestAdminOverrides can only be called when NODE_ENV === 'test'",
+    );
+  }
+  globalThis.__turfAdminOverride = overrides ?? undefined;
+}
+
+/**
+ * Fail-closed Firestore Admin accessor.
+ * Throws 503 ServiceUnavailableError when server credentials are missing.
+ */
+export function requireAdminDb(): Firestore {
+  if (isTestEnvironment() && globalThis.__turfAdminOverride?.db) {
+    return globalThis.__turfAdminOverride.db as Firestore;
+  }
+
+  if (cachedDb) {
+    return cachedDb;
+  }
+
+  const app = getOrInitializeAdminApp();
+  if (!app) {
+    throw new ServiceUnavailableError(
+      "Server database credentials are not configured",
+    );
+  }
+
+  cachedDb = getFirestore(app);
+  return cachedDb;
+}
+
+/**
+ * Fail-closed Firebase Admin Auth accessor.
+ * Throws 503 ServiceUnavailableError when server credentials are missing.
+ */
+export function requireAdminAuth(): Auth {
+  if (isTestEnvironment() && globalThis.__turfAdminOverride?.auth) {
+    return globalThis.__turfAdminOverride.auth as Auth;
+  }
+
+  if (cachedAuth) {
+    return cachedAuth;
+  }
+
+  const app = getOrInitializeAdminApp();
+  if (!app) {
+    throw new ServiceUnavailableError(
+      "Server authentication credentials are not configured",
+    );
+  }
+
+  cachedAuth = getAuth(app);
+  return cachedAuth;
+}
+
+const initialApp = getOrInitializeAdminApp();
+
+/**
+ * Optional pre-initialized exports for inspection; server routes must call
+ * `requireAdminDb()` / `requireAdminAuth()` so missing credentials fail closed.
+ */
+export const adminDb: Firestore | null = initialApp
+  ? getFirestore(initialApp)
   : null;
-export const adminAuth: Auth | null = adminApp ? getAuth(adminApp) : null;
-export default adminApp;
+export const adminAuth: Auth | null = initialApp ? getAuth(initialApp) : null;
+
+export default initialApp;

@@ -1,21 +1,29 @@
 "use client";
 
-import { useState, useRef } from "react";
-import { X, Upload, Check, Loader2, QrCode, ChevronRight, Copy } from "lucide-react";
-import { processImageForUpload } from "@/lib/imageUtils";
+import { useEffect, useState, useRef } from "react";
+import { X, Upload, Check, Loader2, Copy } from "lucide-react";
+import { uploadPaymentScreenshot } from "@/services/paymentService";
 
 type PaymentModalProps = {
   amount: number;
+  turfName: string;
   sport: string;
   userPhone: string;
   upiId: string;
   qrImageUrl?: string;
   onClose: () => void;
-  onConfirm: (screenshotBase64: string) => Promise<void>;
+  onConfirm: (screenshotHttpsUrl: string) => Promise<void>;
 };
 
+/**
+ * Customer UPI payment modal.
+ * Uploads payment proof screenshots strictly via authenticated `POST /api/upload`
+ * (`uploadPaymentScreenshot`) and passes only the returned HTTPS Cloudinary URL
+ * to booking creation (zero base64 fallback).
+ */
 export default function PaymentModal({
   amount,
+  turfName,
   sport,
   userPhone,
   upiId,
@@ -24,24 +32,34 @@ export default function PaymentModal({
   onConfirm,
 }: PaymentModalProps) {
   const [loading, setLoading] = useState(false);
-  const [screenshot, setScreenshot] = useState<string | null>(null);
+  const [uploadingProof, setUploadingProof] = useState(false);
+  const [screenshotUrl, setScreenshotUrl] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
   const cleanUpiId = upiId.trim();
-  const transactionNote = `Turf ${amount}rs advance ${sport} ${userPhone}`;
-  // Omit `am` so personal UPI IDs aren't blocked by Google Pay / bank P2P intent limits
-  const upiLink = `upi://pay?pa=${encodeURIComponent(cleanUpiId)}&pn=${encodeURIComponent("Turf Booking")}&tn=${encodeURIComponent(transactionNote)}&cu=INR`;
-  const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(upiLink)}`;
+  const transactionNote = `${turfName} ₹${amount} advance ${sport} ${userPhone}`.trim();
+  const upiLink = `upi://pay?pa=${encodeURIComponent(cleanUpiId)}&pn=${encodeURIComponent(turfName || "Turf Booking")}&tn=${encodeURIComponent(transactionNote)}&cu=INR`;
+  const generatedQrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(upiLink)}`;
 
   const handleCopyUpi = async () => {
     try {
       await navigator.clipboard.writeText(cleanUpiId);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch (err) {
-      console.error("Failed to copy UPI ID:", err);
+    } catch {
+      setError("Could not copy UPI ID. Please copy it manually.");
     }
   };
 
@@ -49,170 +67,201 @@ export default function PaymentModal({
     const file = e.target.files?.[0];
     if (!file) return;
 
+    setUploadingProof(true);
+    setError("");
     try {
-      const base64 = await processImageForUpload(file);
-      setScreenshot(base64);
-      setError("");
-    } catch (err) {
-      console.error("Error processing image:", err);
-      setError("Failed to process image. Please try another file.");
+      const uploadedUrl = await uploadPaymentScreenshot(file);
+      setScreenshotUrl(uploadedUrl);
+    } catch (err: unknown) {
+      setScreenshotUrl(null);
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to upload payment screenshot. Please try again.",
+      );
+    } finally {
+      setUploadingProof(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
     }
   };
 
   const handleConfirm = async () => {
-    if (!screenshot) {
-      setError("Please upload the payment screenshot to continue.");
+    if (!screenshotUrl) {
+      setError("Please upload your payment screenshot to continue.");
       return;
     }
 
     setLoading(true);
     setError("");
     try {
-      await onConfirm(screenshot);
-    } catch (err: any) {
-      setError(err.message || "Failed to process payment.");
+      await onConfirm(screenshotUrl);
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error ? err.message : "Failed to complete booking.",
+      );
       setLoading(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 bg-black/70 backdrop-blur-md z-[110] flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="bg-white dark:bg-zinc-950 w-full max-w-md rounded-t-[28px] sm:rounded-[28px] p-5 sm:p-6 shadow-2xl animate-in slide-in-from-bottom duration-300 relative max-h-[92vh] overflow-y-auto no-scrollbar">
+    <div
+      className="fixed inset-0 bg-black/70 backdrop-blur-md z-[110] flex items-end sm:items-center justify-center p-0 sm:p-4"
+      role="presentation"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="payment-modal-title"
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white dark:bg-zinc-950 w-full max-w-md rounded-t-[28px] sm:rounded-[28px] p-5 sm:p-6 shadow-2xl relative max-h-[92vh] overflow-y-auto no-scrollbar border border-zinc-200 dark:border-zinc-800"
+      >
         <div className="w-10 h-1 bg-zinc-200 dark:bg-zinc-800 rounded-full mx-auto mb-3 sm:hidden" />
 
-        {/* Header */}
         <div className="flex justify-between items-center mb-4">
           <div>
-            <h3 className="text-xl font-black text-zinc-900 dark:text-white leading-tight">
+            <h2
+              id="payment-modal-title"
+              className="text-xl font-black text-zinc-900 dark:text-white leading-tight"
+            >
               Advance Payment
-            </h3>
-            <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
-              Secure your slot
+            </h2>
+            <p className="text-xs font-bold text-zinc-600 dark:text-zinc-300 uppercase tracking-wider mt-0.5">
+              {turfName}
             </p>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="bg-zinc-100 dark:bg-zinc-800 p-2 rounded-full hover:rotate-90 transition-transform"
+            aria-label="Close payment modal"
+            className="min-h-[44px] min-w-[44px] bg-zinc-100 dark:bg-zinc-800 rounded-full flex items-center justify-center hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
           >
-            <X className="w-4 h-4 text-zinc-400" />
+            <X className="w-4 h-4 text-zinc-700 dark:text-zinc-200" />
           </button>
         </div>
 
         {error && (
-          <div className="mb-3 p-3 bg-red-50 dark:bg-red-900/20 rounded-xl text-red-600 text-[11px] font-bold border border-red-100 dark:border-red-900/30">
+          <div
+            role="alert"
+            className="mb-3 p-3 bg-red-50 dark:bg-red-900/20 rounded-xl text-red-700 dark:text-red-300 text-xs font-bold border border-red-200 dark:border-red-900/40"
+          >
             {error}
           </div>
         )}
 
         <div className="space-y-3.5">
-          {/* Amount Display */}
-          <div className="bg-lime-50 dark:bg-lime-900/10 px-4 py-2.5 rounded-2xl flex items-center justify-between border border-lime-100 dark:border-lime-900/30">
-            <p className="text-[10px] font-bold text-lime-600 dark:text-lime-400 uppercase tracking-widest">
-              Amount to Pay
+          <div className="bg-lime-50 dark:bg-lime-900/20 px-4 py-3 rounded-2xl flex items-center justify-between border border-lime-200 dark:border-lime-900/40">
+            <p className="text-xs font-bold text-lime-800 dark:text-lime-300 uppercase tracking-wider">
+              Advance Amount
             </p>
             <p className="text-2xl font-black text-zinc-900 dark:text-white">
-              ₹ {amount}
+              ₹{amount}
             </p>
           </div>
 
           {/* QR Code & UPI Section */}
-          <div className="flex flex-col items-center bg-zinc-50 dark:bg-zinc-900/40 p-4 rounded-2xl border border-zinc-100 dark:border-zinc-800">
-            <div className="bg-white p-2.5 rounded-2xl shadow-sm border border-zinc-100 mb-3">
+          <div className="flex flex-col items-center bg-zinc-50 dark:bg-zinc-900/50 p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800">
+            <div className="bg-white p-2.5 rounded-2xl shadow-sm border border-zinc-200 mb-3">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={qrImageUrl || qrCodeUrl}
-                alt="Payment QR Code"
-                className="w-52 h-52 sm:w-56 sm:h-56 rounded-xl object-contain"
+                src={qrImageUrl || generatedQrUrl}
+                alt={`${turfName} UPI Payment QR Code`}
+                className="w-48 h-48 sm:w-52 sm:h-52 rounded-xl object-contain"
               />
             </div>
 
-            <div className="w-full flex items-center justify-between gap-2 bg-white dark:bg-zinc-900 px-3 py-2.5 rounded-xl border border-zinc-100 dark:border-zinc-800">
+            <div className="w-full flex items-center justify-between gap-2 bg-white dark:bg-zinc-900 px-3 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700">
               <div className="flex flex-col min-w-0">
-                <span className="text-[8px] font-black text-zinc-400 uppercase tracking-tighter">
+                <span className="text-[10px] font-black text-zinc-600 dark:text-zinc-300 uppercase tracking-wider">
                   UPI ID
                 </span>
-                <span className="text-xs font-mono font-bold text-zinc-700 dark:text-zinc-300 select-all truncate">
-                  {cleanUpiId}
+                <span className="text-xs font-mono font-bold text-zinc-900 dark:text-zinc-100 select-all truncate">
+                  {cleanUpiId || "Not configured"}
                 </span>
               </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleCopyUpi}
-                  title="Copy UPI ID"
-                  className="p-2 bg-zinc-50 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 rounded-lg border border-zinc-200 dark:border-zinc-700 active:scale-95 transition-all"
-                >
-                  {copied ? (
-                    <Check className="w-3.5 h-3.5 text-lime-600" />
-                  ) : (
-                    <Copy className="w-3.5 h-3.5" />
-                  )}
-                </button>
-                {/* Disabled for now: raw upi://pay web intents are blocked by GPay/PhonePe without a signed merchant gateway
-                <a
-                  href={upiLink}
-                  className="flex items-center gap-1 px-2.5 py-2 bg-lime-50 dark:bg-lime-900/20 text-lime-600 dark:text-lime-400 rounded-lg text-[9px] font-black uppercase tracking-wider active:scale-95 transition-all border border-lime-100 dark:border-lime-900/30"
-                >
-                  Pay App
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </a>
-                */}
-              </div>
+              <button
+                type="button"
+                onClick={handleCopyUpi}
+                aria-label={copied ? "UPI ID copied" : "Copy UPI ID"}
+                className="min-h-[44px] min-w-[44px] bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 rounded-xl border border-zinc-200 dark:border-zinc-700 flex items-center justify-center active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
+              >
+                {copied ? (
+                  <Check className="w-4 h-4 text-lime-700 dark:text-lime-400" />
+                ) : (
+                  <Copy className="w-4 h-4" />
+                )}
+              </button>
             </div>
-            <p className="text-[10px] text-zinc-400 mt-2 text-center">
-              Scan QR or copy UPI ID, then pay ₹{amount} in your UPI app
+            <p className="text-xs text-zinc-600 dark:text-zinc-300 mt-2 text-center font-medium">
+              Scan the QR or copy the UPI ID to pay ₹{amount} in your UPI app.
             </p>
           </div>
 
-          {/* Screenshot Upload */}
-          <div
+          {/* Native button trigger for payment proof upload (no clickable div) */}
+          <input
+            id="payment-proof-upload"
+            type="file"
+            ref={fileInputRef}
+            accept="image/jpeg,image/png,image/webp"
+            className="hidden"
+            onChange={handleFileChange}
+          />
+          <button
+            type="button"
+            disabled={uploadingProof || loading}
             onClick={() => fileInputRef.current?.click()}
-            className={`cursor-pointer border-2 border-dashed rounded-2xl px-4 py-3.5 flex items-center justify-center gap-3 transition-all ${
-              screenshot
-                ? "border-lime-400 bg-lime-50 dark:bg-lime-900/10"
-                : "border-zinc-200 dark:border-zinc-800 hover:border-lime-400 hover:bg-zinc-50 dark:hover:bg-zinc-900"
+            className={`w-full min-h-[56px] border-2 border-dashed rounded-2xl px-4 py-3.5 flex items-center justify-center gap-3 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 ${
+              screenshotUrl
+                ? "border-lime-500 bg-lime-50 dark:bg-lime-900/20"
+                : "border-zinc-300 dark:border-zinc-700 hover:border-lime-500 hover:bg-zinc-50 dark:hover:bg-zinc-900"
             }`}
           >
-            <input
-              type="file"
-              ref={fileInputRef}
-              accept="image/*"
-              className="hidden"
-              onChange={handleFileChange}
-            />
-            {screenshot ? (
+            {uploadingProof ? (
               <>
-                <div className="w-8 h-8 bg-lime-100 rounded-full flex items-center justify-center shrink-0">
-                  <Check className="w-4 h-4 text-lime-600" />
+                <Loader2 className="w-5 h-5 text-lime-600 animate-spin shrink-0" />
+                <span className="text-xs font-bold text-zinc-700 dark:text-zinc-200">
+                  Uploading screenshot...
+                </span>
+              </>
+            ) : screenshotUrl ? (
+              <>
+                <div className="w-8 h-8 bg-lime-200 rounded-full flex items-center justify-center shrink-0">
+                  <Check className="w-4 h-4 text-zinc-950" />
                 </div>
                 <div className="text-left">
-                  <p className="text-xs font-black text-lime-700 dark:text-lime-400">
-                    Screenshot Attached
+                  <p className="text-xs font-black text-lime-800 dark:text-lime-300">
+                    Screenshot Uploaded
                   </p>
-                  <p className="text-[10px] font-bold text-zinc-400">
-                    Tap to change
+                  <p className="text-[11px] font-bold text-zinc-600 dark:text-zinc-300">
+                    Tap to replace file
                   </p>
                 </div>
               </>
             ) : (
               <>
-                <Upload className="w-5 h-5 text-zinc-400 shrink-0" />
+                <Upload
+                  className="w-5 h-5 text-zinc-600 dark:text-zinc-300 shrink-0"
+                  aria-hidden="true"
+                />
                 <div className="text-left">
-                  <p className="text-xs font-bold text-zinc-600 dark:text-zinc-300">
+                  <p className="text-xs font-black text-zinc-800 dark:text-zinc-200">
                     Upload Payment Screenshot
                   </p>
-                  <p className="text-[9px] font-bold text-zinc-400 uppercase tracking-wider">
-                    Required for confirmation
+                  <p className="text-[11px] font-bold text-zinc-600 dark:text-zinc-300 uppercase tracking-wider">
+                    Required (JPEG, PNG, WebP)
                   </p>
                 </div>
               </>
             )}
-          </div>
+          </button>
 
-          {/* Action Button */}
           <button
+            type="button"
             onClick={handleConfirm}
-            disabled={loading || !screenshot}
-            className="w-full bg-[#d9f99d] hover:bg-lime-300 disabled:opacity-50 disabled:cursor-not-allowed text-black font-black py-3.5 rounded-2xl shadow-lg shadow-lime-400/20 active:scale-95 transition-all text-base flex items-center justify-center gap-2"
+            disabled={loading || uploadingProof || !screenshotUrl}
+            className="w-full min-h-[52px] bg-[#d9f99d] hover:bg-lime-300 disabled:opacity-50 disabled:cursor-not-allowed text-zinc-950 font-black py-3.5 rounded-2xl shadow-lg shadow-lime-400/20 active:scale-95 transition-all text-base flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-700"
           >
             {loading ? (
               <Loader2 className="w-5 h-5 animate-spin" />

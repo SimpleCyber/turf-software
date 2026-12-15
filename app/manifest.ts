@@ -1,15 +1,18 @@
 import type { MetadataRoute } from "next";
 
+/**
+ * Web App Manifest for the multi-tenant TurfFlow booking platform.
+ */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Satav Turf",
-    short_name: "SatavTurf",
-    description: "Book your favorite sports turf easily",
+    name: "TurfFlow",
+    short_name: "TurfFlow",
+    description: "Discover and book sports turfs online in seconds",
     start_url: "/",
     display: "standalone",
     background_color: "#ffffff",
     theme_color: "#000000",
-    orientation: "portrait",
+    orientation: "any",
     scope: "/",
     icons: [
       {

@@ -1,41 +1,77 @@
-export type SportType = "FOOTBALL" | "CRICKET" | "BADMINTON";
+import type {
+  BookingStatus,
+  PaymentStatus,
+  PublicCourtProjection,
+  PublicTurfProjection,
+  PublishedTurfProjection,
+  SportType,
+  SubscriptionStatus,
+  TurfLocation,
+  TurfOperatingHours,
+  TurfPaymentConfig,
+  TurfPricingDefaults,
+  TurfStatus,
+} from "@/types/firebase";
 
+export type {
+  BookingStatus,
+  PaymentStatus,
+  PublicCourtProjection,
+  PublicTurfProjection,
+  PublishedTurfProjection,
+  SportType,
+  SubscriptionStatus,
+  TurfLocation,
+  TurfOperatingHours,
+  TurfPaymentConfig,
+  TurfPricingDefaults,
+  TurfStatus,
+};
+
+/**
+ * Client-side normalized booking representation used across booking grids,
+ * history views, and admin review modals.
+ */
 export type Booking = {
-  id: string | number;
+  id: string;
+  turfId?: string;
+  turfName?: string;
+  turfSlug?: string;
   userId?: string;
   userName?: string;
   userPhone?: string;
-  sport: string;
-  startTime: number; // hour (0-23)
+  sport: SportType | string;
+  /** Fractional turf-local hour (e.g., 17.5 for 17:30). */
+  startTime: number;
+  /** Fractional turf-local hour (e.g., 19 for 19:00; 24 for midnight end). */
   endTime: number;
   startTimestamp?: number;
   endTimestamp?: number;
   amount?: number;
   courtId?: string;
-  court?: 1 | 2;
   date: string; // YYYY-MM-DD
-  status?: string;
+  status?: BookingStatus | string;
   totalAmount?: number;
   reservationFee?: number;
   remainingAmount?: number;
   isRemainingPaid?: boolean;
-  userPhotoURL?: string;
+  paymentScreenshotUrl?: string;
+  paymentStatus?: PaymentStatus;
+  rejectionReason?: string;
   isAdminBooking?: boolean;
 };
 
-export type Turf = {
-  id: number;
+/**
+ * Lightweight turf summary used on home discovery cards and recent-visits lists.
+ */
+export type TurfSummaryCard = {
+  turfId: string;
+  slug: string;
   name: string;
-  sport: string;
-  location: string;
-  price: number;
-  duration: string;
-  rating: number;
-  image: string;
-};
-
-export type Category = {
-  name: string;
-  image: string;
-  trending: boolean;
+  city: string;
+  sports: SportType[];
+  coverImage: string;
+  minPrice: number;
+  status?: TurfStatus;
+  visitedAt?: number;
 };

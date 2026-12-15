@@ -1,351 +1,878 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import { Loader2, Check, Save, Upload, Trash2, QrCode } from "lucide-react";
+import { useRef, useState } from "react";
+import {
+  AlertCircle,
+  Check,
+  Copy,
+  ImagePlus,
+  Loader2,
+  QrCode,
+  Save,
+  ShieldAlert,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import NumericInput from "@/components/NumericInput";
-import { processImageForUpload } from "@/lib/imageUtils";
-
-function HourSelect({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  options: { value: number; label: string }[];
-  onChange: (val: number) => void;
-}) {
-  const [isOpen, setIsOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (
-        dropdownRef.current &&
-        !dropdownRef.current.contains(event.target as Node)
-      ) {
-        setIsOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
-  const selectedLabel =
-    options.find((o) => o.value === value)?.label ??
-    `${value.toString().padStart(2, "0")}:00`;
-
-  return (
-    <div className="relative" ref={dropdownRef}>
-      <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-100 dark:border-zinc-800">
-        <label className="text-[8px] font-black text-zinc-400 uppercase tracking-tighter block mb-1">
-          {label}
-        </label>
-        <button
-          type="button"
-          onClick={() => setIsOpen(!isOpen)}
-          className="w-full text-left font-black text-zinc-900 dark:text-white outline-none text-sm flex justify-between items-center transition-all active:scale-[0.98]"
-        >
-          <span>{selectedLabel}</span>
-          <svg
-            width="12"
-            height="8"
-            viewBox="0 0 12 8"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            className={`text-zinc-400 transition-transform duration-300 ${isOpen ? "rotate-180" : ""}`}
-          >
-            <path
-              d="M1 1L6 6L11 1"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </button>
-      </div>
-
-      {isOpen && (
-        <div className="absolute top-full left-0 w-full mt-2 bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-2xl shadow-2xl z-[110] max-h-[220px] overflow-y-auto no-scrollbar animate-in fade-in zoom-in duration-200 origin-top p-1">
-          <div className="grid grid-cols-1 gap-1">
-            {options.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => {
-                  onChange(opt.value);
-                  setIsOpen(false);
-                }}
-                className={`w-full py-3 px-4 rounded-xl text-sm font-bold transition-all text-left flex items-center justify-between ${
-                  value === opt.value
-                    ? "bg-lime-50 dark:bg-lime-900/20 text-lime-600"
-                    : "text-zinc-500 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800"
-                }`}
-              >
-                {opt.label}
-                {value === opt.value && (
-                  <div className="w-2 h-2 rounded-full bg-lime-500 shadow-sm shadow-lime-500/50" />
-                )}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
+import UpiConfirmModal from "@/components/admin/UpiConfirmModal";
+import { uploadImageFile } from "@/services/onboardingService";
+import {
+  updateTurfSettings,
+  type SerializedTurf,
+  type UpdateTurfSettingsPatch,
+} from "@/services/settingsService";
+import type { SportType } from "@/types/firebase";
 
 interface AdminSettingsProps {
-  advancePayment: number;
-  setAdvancePayment: (val: number) => void;
-  upiId: string;
-  setUpiId: (val: string) => void;
-  adminPhone: string;
-  setAdminPhone: (val: string) => void;
-  priceCricket: number;
-  setPriceCricket: (val: number) => void;
-  priceFootball: number;
-  setPriceFootball: (val: number) => void;
-  priceBadminton: number;
-  setPriceBadminton: (val: number) => void;
-  openHour: number;
-  setOpenHour: (val: number) => void;
-  closeHour: number;
-  setCloseHour: (val: number) => void;
-  qrImageUrl: string;
-  setQrImageUrl: (val: string) => void;
-  availableSports?: string[];
-  onUpdateSettings: () => void;
-  isUpdatingSettings: boolean;
-  showSaveSuccess: boolean;
+  turf: SerializedTurf;
+  canManageSettings: boolean;
+  canManageQrUpi: boolean;
+  onSaved: (updatedTurf: SerializedTurf) => void;
 }
 
+const SPORTS_OPTIONS: { value: SportType; label: string }[] = [
+  { value: "FOOTBALL", label: "Football" },
+  { value: "CRICKET", label: "Cricket" },
+  { value: "BADMINTON", label: "Badminton" },
+];
+
+const TIMEZONE_OPTIONS = [
+  "Asia/Kolkata",
+  "Asia/Dubai",
+  "Asia/Singapore",
+  "Europe/London",
+  "America/New_York",
+] as const;
+
+/**
+ * Multi-tenant Turf Settings editor.
+ * - Displays immutable `slug` (`/t/${turf.slug}`) as read-only.
+ * - Gates profile/hours/pricing/photos behind `canManageSettings`.
+ * - Gates UPI ID, QR code image, and advance payment behind `canManageQrUpi`.
+ * - Never sends `paymentConfig` in `updateTurfSettings` patch when `!canManageQrUpi`.
+ * - Uses authenticated `POST /api/upload` (`uploadImageFile`) for all image uploads
+ *   (zero base64 strings stored in Firestore).
+ */
 export default function AdminSettings({
-  advancePayment,
-  setAdvancePayment,
-  upiId,
-  setUpiId,
-  adminPhone,
-  setAdminPhone,
-  priceCricket,
-  setPriceCricket,
-  priceFootball,
-  setPriceFootball,
-  priceBadminton,
-  setPriceBadminton,
-  openHour,
-  setOpenHour,
-  closeHour,
-  setCloseHour,
-  qrImageUrl,
-  setQrImageUrl,
-  availableSports = ["FOOTBALL", "CRICKET", "BADMINTON"],
-  onUpdateSettings,
-  isUpdatingSettings,
-  showSaveSuccess,
+  turf,
+  canManageSettings,
+  canManageQrUpi,
+  onSaved,
 }: AdminSettingsProps) {
-  const qrInputRef = useRef<HTMLInputElement>(null);
+  // Profile & operations state
+  const [name, setName] = useState(turf.name);
+  const [address, setAddress] = useState(turf.location?.address ?? "");
+  const [city, setCity] = useState(turf.location?.city ?? "");
+  const [stateName, setStateName] = useState(turf.location?.state ?? "");
+  const [postalCode, setPostalCode] = useState(turf.location?.postalCode ?? "");
+  const [availableSports, setAvailableSports] = useState<SportType[]>(
+    turf.availableSports ?? ["FOOTBALL"],
+  );
+  const [facilitiesText, setFacilitiesText] = useState(
+    (turf.facilities ?? []).join(", "),
+  );
+  const [images, setImages] = useState<string[]>(turf.images ?? []);
+  const [adminEmail, setAdminEmail] = useState(turf.adminDetails?.email ?? "");
+  const [adminPhone, setAdminPhone] = useState(turf.adminDetails?.phone ?? "");
+  const [openHour, setOpenHour] = useState(turf.operatingHours?.openHour ?? 6);
+  const [closeHour, setCloseHour] = useState(
+    Math.min(24, turf.operatingHours?.closeHour ?? 24),
+  );
+  const [timezone, setTimezone] = useState(turf.timezone || "Asia/Kolkata");
+  const [priceFootball, setPriceFootball] = useState(
+    turf.pricingDefaults?.football ?? 400,
+  );
+  const [priceCricket, setPriceCricket] = useState(
+    turf.pricingDefaults?.cricket ?? 400,
+  );
+  const [priceBadminton, setPriceBadminton] = useState(
+    turf.pricingDefaults?.badminton ?? 300,
+  );
+
+  // Payment config state (only edited/sent when canManageQrUpi)
+  const [upiId, setUpiId] = useState(turf.paymentConfig?.upiId ?? "");
+  const [initialUpiId, setInitialUpiId] = useState(
+    turf.paymentConfig?.upiId ?? "",
+  );
+  const [advancePayment, setAdvancePayment] = useState(
+    turf.paymentConfig?.advancePaymentAmount ?? 70,
+  );
+  const [qrImageUrl, setQrImageUrl] = useState(
+    turf.paymentConfig?.qrImageUrl ?? "",
+  );
+
   const [uploadingQr, setUploadingQr] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [isUpiConfirmOpen, setIsUpiConfirmOpen] = useState(false);
+  const [copiedSlug, setCopiedSlug] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  const qrInputRef = useRef<HTMLInputElement>(null);
+  const galleryInputRef = useRef<HTMLInputElement>(null);
+
+  const handleCopySlug = async () => {
+    try {
+      const origin =
+        typeof window !== "undefined" ? window.location.origin : "";
+      await navigator.clipboard.writeText(`${origin}/t/${turf.slug}`);
+      setCopiedSlug(true);
+      setTimeout(() => setCopiedSlug(false), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  const handleGalleryUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file || !canManageSettings) return;
+    setUploadingPhoto(true);
+    setError(null);
+    try {
+      const { url } = await uploadImageFile(file, "turf_images");
+      setImages((prev) => [...prev, url].slice(0, 8));
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to upload turf image.",
+      );
+    } finally {
+      setUploadingPhoto(false);
+      if (galleryInputRef.current) galleryInputRef.current.value = "";
+    }
+  };
 
   const handleQrFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || !canManageQrUpi) return;
     setUploadingQr(true);
+    setError(null);
     try {
-      const base64 = await processImageForUpload(file);
-      let finalUrl = base64;
-      try {
-        const res = await fetch("/api/upload", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ image: base64 }),
-        });
-        const data = await res.json();
-        if (data.url) finalUrl = data.url;
-      } catch {
-        // fallback to base64 if upload route fails
-      }
-      setQrImageUrl(finalUrl);
+      const { url } = await uploadImageFile(file, "turf_qr");
+      setQrImageUrl(url);
     } catch (err) {
-      console.error("Failed to process QR image:", err);
+      setError(
+        err instanceof Error ? err.message : "Failed to upload QR image.",
+      );
     } finally {
       setUploadingQr(false);
+      if (qrInputRef.current) qrInputRef.current.value = "";
     }
   };
+
+  const toggleSport = (sport: SportType) => {
+    setAvailableSports((prev) =>
+      prev.includes(sport) ? prev.filter((s) => s !== sport) : [...prev, sport],
+    );
+  };
+
+  const performSave = async () => {
+    setError(null);
+    setSuccessMsg(null);
+
+    const patch: UpdateTurfSettingsPatch = {};
+
+    if (canManageSettings) {
+      if (name.trim().length < 3) {
+        setError("Turf name must be at least 3 characters.");
+        return;
+      }
+      if (address.trim().length < 3 || city.trim().length < 2) {
+        setError("Address and city are required.");
+        return;
+      }
+      if (availableSports.length === 0) {
+        setError("Select at least one sport.");
+        return;
+      }
+      if (images.length === 0) {
+        setError("At least one turf image is required.");
+        return;
+      }
+      if (closeHour <= openHour) {
+        setError("Closing hour must be after opening hour.");
+        return;
+      }
+
+      const facilities = facilitiesText
+        .split(",")
+        .map((f) => f.trim())
+        .filter(Boolean)
+        .slice(0, 20);
+
+      patch.name = name.trim();
+      patch.location = {
+        address: address.trim(),
+        city: city.trim(),
+        ...(stateName.trim() ? { state: stateName.trim() } : {}),
+        ...(postalCode.trim() ? { postalCode: postalCode.trim() } : {}),
+        ...(turf.location?.country ? { country: turf.location.country } : {}),
+        ...(turf.location?.lat !== undefined ? { lat: turf.location.lat } : {}),
+        ...(turf.location?.lng !== undefined ? { lng: turf.location.lng } : {}),
+        source: turf.location?.source ?? "manual",
+      };
+      patch.availableSports = availableSports;
+      patch.facilities = facilities;
+      patch.images = images;
+      patch.adminDetails = {
+        email: adminEmail.trim().toLowerCase(),
+        phone: adminPhone.trim(),
+      };
+      patch.operatingHours = { openHour, closeHour };
+      patch.timezone = timezone;
+      patch.pricingDefaults = {
+        football: priceFootball,
+        cricket: priceCricket,
+        badminton: priceBadminton,
+      };
+    }
+
+    // Strictly omit `paymentConfig` whenever `!canManageQrUpi`!
+    if (canManageQrUpi) {
+      patch.paymentConfig = {
+        upiId: upiId.trim(),
+        advancePaymentAmount: advancePayment,
+        qrImageUrl: qrImageUrl.trim(),
+      };
+    }
+
+    if (Object.keys(patch).length === 0) {
+      setError("You do not have permission to update settings.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const updated = await updateTurfSettings(turf.id, patch);
+      if (canManageQrUpi) {
+        setInitialUpiId(upiId.trim());
+      }
+      setIsUpiConfirmOpen(false);
+      setSuccessMsg("Settings saved successfully.");
+      onSaved(updated);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to save turf settings.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveClick = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (
+      canManageQrUpi &&
+      upiId.trim() &&
+      upiId.trim() !== initialUpiId.trim()
+    ) {
+      setIsUpiConfirmOpen(true);
+      return;
+    }
+    await performSave();
+  };
+
   return (
-    <main className="flex-1 overflow-y-auto no-scrollbar pt-12 pb-8 px-5">
-      <div className="mb-6">
-        <h2 className="text-3xl font-black text-zinc-900 dark:text-white leading-tight">
-          Settings
+    <div className="flex-1 overflow-y-auto no-scrollbar pt-6 pb-24 lg:pb-10 px-4 sm:px-6 space-y-6">
+      <div>
+        <h2 className="text-2xl sm:text-3xl font-black text-zinc-900 dark:text-white leading-tight">
+          Turf Settings
         </h2>
-        <p className="text-[10px] uppercase font-bold text-zinc-400 tracking-widest mt-1">
-          Payment, pricing & operating hours
+        <p className="text-xs font-bold text-zinc-600 dark:text-zinc-300 mt-1">
+          Manage venue profile, operating hours, default pricing, and UPI/QR
+          collection
         </p>
       </div>
-      <div className="bg-white dark:bg-zinc-900 rounded-[32px] p-6 sm:p-8 shadow-sm border border-zinc-100 dark:border-zinc-800">
-        <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-4">
-          Payment Settings
-        </p>
-        <div className="space-y-6">
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-            <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-100 dark:border-zinc-800">
-              <label className="text-[8px] font-black text-zinc-400 uppercase tracking-tighter block mb-1">
-                Advance Amount (₹)
-              </label>
-              <NumericInput
-                value={advancePayment}
-                onChange={setAdvancePayment}
-                className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-lg"
-              />
-            </div>
-            <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-100 dark:border-zinc-800">
-              <label className="text-[8px] font-black text-zinc-400 uppercase tracking-tighter block mb-1">
-                UPI ID
+
+      {error && (
+        <div
+          role="alert"
+          className="p-4 rounded-2xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 flex items-center gap-2.5 text-xs font-bold text-red-800 dark:text-red-200"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {successMsg && (
+        <div
+          role="status"
+          className="p-4 rounded-2xl bg-lime-50 dark:bg-lime-900/20 border border-lime-300 dark:border-lime-800 flex items-center gap-2.5 text-xs font-bold text-lime-900 dark:text-lime-200"
+        >
+          <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>{successMsg}</span>
+        </div>
+      )}
+
+      <form onSubmit={(e) => void handleSaveClick(e)} className="space-y-6">
+        {/* Immutable Public Slug Card */}
+        <section
+          aria-labelledby="settings-slug-heading"
+          className="bg-white dark:bg-zinc-900 rounded-[28px] p-5 sm:p-6 border border-zinc-200 dark:border-zinc-800 shadow-sm space-y-3"
+        >
+          <h3
+            id="settings-slug-heading"
+            className="text-xs font-black uppercase tracking-wider text-zinc-700 dark:text-zinc-300"
+          >
+            Public Booking Slug (Immutable)
+          </h3>
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-zinc-50 dark:bg-zinc-800/50 px-4 py-3 rounded-2xl border border-zinc-200 dark:border-zinc-700">
+            <div className="min-w-0">
+              <label htmlFor="readonly-turf-slug" className="sr-only">
+                Public turf slug
               </label>
               <input
+                id="readonly-turf-slug"
                 type="text"
-                value={upiId}
-                onChange={(e) => setUpiId(e.target.value)}
-                placeholder="example@upi"
-                className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-sm"
+                readOnly
+                value={`/t/${turf.slug}`}
+                className="bg-transparent font-mono text-sm font-black text-zinc-900 dark:text-white outline-none w-full"
               />
             </div>
-            <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-100 dark:border-zinc-800">
-              <label className="text-[8px] font-black text-zinc-400 uppercase tracking-tighter block mb-1">
-                Admin WhatsApp Number
-              </label>
-              <input
-                type="text"
-                value={adminPhone}
-                onChange={(e) => setAdminPhone(e.target.value)}
-                placeholder="9XXXXXXXXX"
-                className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-sm"
-              />
-            </div>
+            <button
+              type="button"
+              onClick={() => void handleCopySlug()}
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-xs font-black text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5"
+            >
+              {copiedSlug ? (
+                <>
+                  <Check className="w-4 h-4 text-lime-700" aria-hidden="true" />
+                  <span>Copied</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-4 h-4" aria-hidden="true" />
+                  <span>Copy Link</span>
+                </>
+              )}
+            </button>
+          </div>
+        </section>
+
+        {/* Venue Profile & Operations (canManageSettings) */}
+        <section
+          aria-labelledby="settings-profile-heading"
+          className="bg-white dark:bg-zinc-900 rounded-[28px] p-5 sm:p-7 border border-zinc-200 dark:border-zinc-800 shadow-sm space-y-5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h3
+              id="settings-profile-heading"
+              className="text-base font-black text-zinc-900 dark:text-white"
+            >
+              Venue Profile, Hours &amp; Pricing
+            </h3>
           </div>
 
-          {/* Custom Payment QR Upload */}
-          <div className="pt-2">
-            <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-3">
-              Payment QR Code (Optional — overrides auto-generated QR)
-            </p>
-            <input
-              type="file"
-              ref={qrInputRef}
-              accept="image/*"
-              className="hidden"
-              onChange={handleQrFileChange}
-            />
-            <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl p-4 border border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-4">
-              <div className="flex items-center gap-3 min-w-0">
-                {qrImageUrl ? (
-                  <img
-                    src={qrImageUrl}
-                    alt="Uploaded Payment QR"
-                    className="w-14 h-14 rounded-xl object-contain bg-white p-1 border border-zinc-200 dark:border-zinc-700 shrink-0"
+          {!canManageSettings ? (
+            <div
+              role="note"
+              className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 flex items-center gap-2.5 text-xs font-bold text-amber-900 dark:text-amber-200"
+            >
+              <ShieldAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>
+                Editing venue profile, hours, and pricing requires Manage
+                Settings permission.
+              </span>
+            </div>
+          ) : (
+            <div className="space-y-5">
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div>
+                  <label
+                    htmlFor="settings-turf-name"
+                    className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1"
+                  >
+                    Turf Name *
+                  </label>
+                  <input
+                    id="settings-turf-name"
+                    type="text"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-sm font-bold text-zinc-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
                   />
-                ) : (
-                  <div className="w-14 h-14 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center shrink-0">
-                    <QrCode className="w-6 h-6 text-zinc-400" />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="settings-timezone"
+                    className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1"
+                  >
+                    Timezone
+                  </label>
+                  <select
+                    id="settings-timezone"
+                    value={timezone}
+                    onChange={(e) => setTimezone(e.target.value)}
+                    className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-sm font-bold text-zinc-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
+                  >
+                    {TIMEZONE_OPTIONS.map((tz) => (
+                      <option key={tz} value={tz}>
+                        {tz}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="settings-address"
+                    className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1"
+                  >
+                    Street Address *
+                  </label>
+                  <input
+                    id="settings-address"
+                    type="text"
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-sm font-bold text-zinc-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
+                  />
+                </div>
+
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label
+                      htmlFor="settings-city"
+                      className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1"
+                    >
+                      City *
+                    </label>
+                    <input
+                      id="settings-city"
+                      type="text"
+                      value={city}
+                      onChange={(e) => setCity(e.target.value)}
+                      className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-sm font-bold text-zinc-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
+                    />
                   </div>
-                )}
-                <div className="min-w-0">
-                  <p className="text-xs font-black text-zinc-900 dark:text-white truncate">
-                    {qrImageUrl ? "Custom QR Uploaded" : "No Custom QR"}
-                  </p>
-                  <p className="text-[10px] font-bold text-zinc-400">
-                    {qrImageUrl
-                      ? "Shown to users during payment"
-                      : "Upload your GPay / PhonePe / Paytm QR"}
-                  </p>
+                  <div>
+                    <label
+                      htmlFor="settings-state"
+                      className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1"
+                    >
+                      State
+                    </label>
+                    <input
+                      id="settings-state"
+                      type="text"
+                      value={stateName}
+                      onChange={(e) => setStateName(e.target.value)}
+                      className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-sm font-bold text-zinc-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="settings-postal-code"
+                      className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1"
+                    >
+                      Postal Code
+                    </label>
+                    <input
+                      id="settings-postal-code"
+                      type="text"
+                      value={postalCode}
+                      onChange={(e) => setPostalCode(e.target.value)}
+                      className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-sm font-bold text-zinc-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="settings-admin-email"
+                    className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1"
+                  >
+                    Contact Email *
+                  </label>
+                  <input
+                    id="settings-admin-email"
+                    type="email"
+                    value={adminEmail}
+                    onChange={(e) => setAdminEmail(e.target.value)}
+                    className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-sm font-bold text-zinc-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="settings-admin-phone"
+                    className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1"
+                  >
+                    WhatsApp Phone (10 digits) *
+                  </label>
+                  <input
+                    id="settings-admin-phone"
+                    type="tel"
+                    inputMode="numeric"
+                    value={adminPhone}
+                    onChange={(e) => setAdminPhone(e.target.value)}
+                    className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-sm font-bold text-zinc-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
+                  />
                 </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  disabled={uploadingQr}
-                  onClick={() => qrInputRef.current?.click()}
-                  className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-xs font-black text-zinc-700 dark:text-zinc-200 flex items-center gap-1.5 active:scale-95 transition-all disabled:opacity-50"
+
+              <fieldset className="space-y-2">
+                <legend className="text-xs font-bold text-zinc-700 dark:text-zinc-300">
+                  Available Sports
+                </legend>
+                <div className="flex flex-wrap gap-2">
+                  {SPORTS_OPTIONS.map((sp) => {
+                    const active = availableSports.includes(sp.value);
+                    return (
+                      <button
+                        key={sp.value}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => toggleSport(sp.value)}
+                        className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-black border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 ${
+                          active
+                            ? "bg-[#d9f99d] border-lime-500 text-zinc-950"
+                            : "bg-zinc-50 dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300"
+                        }`}
+                      >
+                        {sp.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+
+              <div>
+                <label
+                  htmlFor="settings-facilities"
+                  className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1"
                 >
-                  {uploadingQr ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Upload className="w-3.5 h-3.5" />
-                  )}
-                  {qrImageUrl ? "Change" : "Upload"}
-                </button>
-                {qrImageUrl && (
+                  Facilities (comma-separated)
+                </label>
+                <input
+                  id="settings-facilities"
+                  type="text"
+                  value={facilitiesText}
+                  onChange={(e) => setFacilitiesText(e.target.value)}
+                  placeholder="Floodlights, Parking, Drinking Water"
+                  className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-sm font-bold text-zinc-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
+                />
+              </div>
+
+              {/* Operating Hours */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor="settings-open-hour"
+                    className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1"
+                  >
+                    Opening Hour
+                  </label>
+                  <select
+                    id="settings-open-hour"
+                    value={openHour}
+                    onChange={(e) => {
+                      const nextOpen = Number(e.target.value);
+                      setOpenHour(nextOpen);
+                      if (closeHour <= nextOpen) {
+                        setCloseHour(Math.min(24, nextOpen + 1));
+                      }
+                    }}
+                    className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-sm font-bold text-zinc-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
+                  >
+                    {Array.from({ length: 24 }, (_, h) => (
+                      <option key={h} value={h}>
+                        {String(h).padStart(2, "0")}:00
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="settings-close-hour"
+                    className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1"
+                  >
+                    Closing Hour
+                  </label>
+                  <select
+                    id="settings-close-hour"
+                    value={closeHour}
+                    onChange={(e) => setCloseHour(Number(e.target.value))}
+                    className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-sm font-bold text-zinc-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
+                  >
+                    {Array.from({ length: 24 - openHour }, (_, i) => {
+                      const h = openHour + i + 1;
+                      return (
+                        <option key={h} value={h}>
+                          {h === 24
+                            ? "00:00 (Midnight)"
+                            : `${String(h).padStart(2, "0")}:00`}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+              </div>
+
+              {/* Default Hourly Pricing */}
+              <div className="grid sm:grid-cols-3 gap-3">
+                <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-200 dark:border-zinc-700">
+                  <label
+                    htmlFor="settings-price-football"
+                    className="block text-[11px] font-black uppercase text-zinc-700 dark:text-zinc-300 mb-1"
+                  >
+                    Football Default (₹/hr)
+                  </label>
+                  <NumericInput
+                    id="settings-price-football"
+                    value={priceFootball}
+                    onChange={setPriceFootball}
+                    className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-base"
+                  />
+                </div>
+                <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-200 dark:border-zinc-700">
+                  <label
+                    htmlFor="settings-price-cricket"
+                    className="block text-[11px] font-black uppercase text-zinc-700 dark:text-zinc-300 mb-1"
+                  >
+                    Cricket Default (₹/hr)
+                  </label>
+                  <NumericInput
+                    id="settings-price-cricket"
+                    value={priceCricket}
+                    onChange={setPriceCricket}
+                    className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-base"
+                  />
+                </div>
+                <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-200 dark:border-zinc-700">
+                  <label
+                    htmlFor="settings-price-badminton"
+                    className="block text-[11px] font-black uppercase text-zinc-700 dark:text-zinc-300 mb-1"
+                  >
+                    Badminton Default (₹/hr)
+                  </label>
+                  <NumericInput
+                    id="settings-price-badminton"
+                    value={priceBadminton}
+                    onChange={setPriceBadminton}
+                    className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-base"
+                  />
+                </div>
+              </div>
+
+              {/* Turf Gallery Images (via /api/upload) */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300">
+                    Turf Photos ({images.length}/8)
+                  </span>
+                  <input
+                    ref={galleryInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={(e) => void handleGalleryUpload(e)}
+                  />
                   <button
                     type="button"
-                    onClick={() => setQrImageUrl("")}
-                    title="Remove custom QR"
-                    className="p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 active:scale-95 transition-all"
+                    disabled={uploadingPhoto || images.length >= 8}
+                    onClick={() => galleryInputRef.current?.click()}
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-black text-zinc-900 dark:text-white inline-flex items-center gap-2 disabled:opacity-50"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    {uploadingPhoto ? (
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <ImagePlus className="w-4 h-4" aria-hidden="true" />
+                    )}
+                    <span>Add Turf Photo</span>
                   </button>
-                )}
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {images.map((url, idx) => (
+                    <div
+                      key={`${url}-${idx}`}
+                      className="relative aspect-video rounded-2xl overflow-hidden border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={url}
+                        alt={`${turf.name} photo ${idx + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                      {images.length > 1 && (
+                        <button
+                          type="button"
+                          aria-label={`Remove turf photo ${idx + 1}`}
+                          onClick={() =>
+                            setImages((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          className="absolute top-1.5 right-1.5 min-w-[44px] min-h-[44px] rounded-full bg-black/75 text-white flex items-center justify-center hover:bg-red-600"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
-          </div>
+          )}
+        </section>
 
-          {/* Operating Hours Section */}
-          <div className="pt-2">
-            <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-4">
-              Operating Hours (1h intervals • Displayed on Booking Grid)
-            </p>
-            <div className="grid grid-cols-2 gap-3">
-              <HourSelect
-                label="Opening Time"
-                value={openHour}
-                options={Array.from({ length: 24 }, (_, h) => ({
-                  value: h,
-                  label: `${h.toString().padStart(2, "0")}:00`,
-                }))}
-                onChange={(val) => {
-                  setOpenHour(val);
-                  if (closeHour < val + 1) {
-                    setCloseHour(Math.min(24, val + 1));
-                  }
-                }}
-              />
-              <HourSelect
-                label="Closing Time"
-                value={Math.min(24, closeHour)}
-                options={Array.from({ length: 24 - openHour }, (_, i) => {
-                  const h = openHour + i + 1;
-                  return {
-                    value: h,
-                    label:
-                      h === 24
-                        ? "00:00 (Midnight)"
-                        : `${h.toString().padStart(2, "0")}:00`,
-                  };
-                })}
-                onChange={(val) => setCloseHour(val)}
-              />
-            </div>
-          </div>
-
-          <button
-            onClick={onUpdateSettings}
-            disabled={isUpdatingSettings}
-            className="w-full md:w-auto md:px-12 h-14 bg-[#d9f99d] rounded-2xl flex items-center justify-center shadow-lg active:scale-95 transition-transform disabled:opacity-50 gap-3 ml-auto"
+        {/* Payment & QR/UPI Settings (canManageQrUpi) */}
+        <section
+          aria-labelledby="settings-payment-heading"
+          className="bg-white dark:bg-zinc-900 rounded-[28px] p-5 sm:p-7 border border-zinc-200 dark:border-zinc-800 shadow-sm space-y-5"
+        >
+          <h3
+            id="settings-payment-heading"
+            className="text-base font-black text-zinc-900 dark:text-white"
           >
-            {isUpdatingSettings ? (
-              <Loader2 className="w-5 h-5 animate-spin text-black" />
-            ) : showSaveSuccess ? (
-              <Check className="w-5 h-5 text-black" />
-            ) : (
-              <Save className="w-5 h-5 text-black" />
-            )}
-            <span className="text-xs font-black uppercase text-black">
-              {showSaveSuccess ? "Settings Updated!" : "Update Settings"}
-            </span>
-          </button>
-        </div>
-      </div>
-    </main>
+            Customer UPI &amp; QR Collection
+          </h3>
+
+          {!canManageQrUpi ? (
+            <div
+              role="note"
+              className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 flex items-center gap-2.5 text-xs font-bold text-amber-900 dark:text-amber-200"
+            >
+              <ShieldAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>
+                QR code and UPI configuration requires Manage QR &amp; UPI
+                permission.
+              </span>
+            </div>
+          ) : (
+            <div className="space-y-5">
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-200 dark:border-zinc-700">
+                  <label
+                    htmlFor="settings-upi-id"
+                    className="block text-[11px] font-black uppercase text-zinc-700 dark:text-zinc-300 mb-1"
+                  >
+                    UPI ID *
+                  </label>
+                  <input
+                    id="settings-upi-id"
+                    type="text"
+                    value={upiId}
+                    onChange={(e) => setUpiId(e.target.value)}
+                    placeholder="turfname@okaxis"
+                    className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-sm"
+                  />
+                </div>
+
+                <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-200 dark:border-zinc-700">
+                  <label
+                    htmlFor="settings-advance-amount"
+                    className="block text-[11px] font-black uppercase text-zinc-700 dark:text-zinc-300 mb-1"
+                  >
+                    Advance Booking Fee (₹)
+                  </label>
+                  <NumericInput
+                    id="settings-advance-amount"
+                    value={advancePayment}
+                    onChange={setAdvancePayment}
+                    className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-base"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <p className="text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-2">
+                  Custom Payment QR Code (Optional)
+                </p>
+                <input
+                  type="file"
+                  ref={qrInputRef}
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  onChange={(e) => void handleQrFileChange(e)}
+                />
+                <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl p-4 border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-3 min-w-0">
+                    {qrImageUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={qrImageUrl}
+                        alt="Uploaded payment QR code"
+                        className="w-14 h-14 rounded-xl object-contain bg-white p-1 border border-zinc-200 shrink-0"
+                      />
+                    ) : (
+                      <div className="w-14 h-14 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center shrink-0">
+                        <QrCode className="w-6 h-6 text-zinc-600 dark:text-zinc-300" aria-hidden="true" />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-xs font-black text-zinc-900 dark:text-white truncate">
+                        {qrImageUrl ? "Custom QR Uploaded" : "No Custom QR"}
+                      </p>
+                      <p className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                        {qrImageUrl
+                          ? "Shown to customers during slot checkout"
+                          : "Upload your GPay / PhonePe / Paytm QR"}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={uploadingQr}
+                      onClick={() => qrInputRef.current?.click()}
+                      className="min-h-[44px] px-4 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-xs font-black text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      {uploadingQr ? (
+                        <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Upload className="w-4 h-4" aria-hidden="true" />
+                      )}
+                      <span>{qrImageUrl ? "Change QR" : "Upload QR"}</span>
+                    </button>
+
+                    {qrImageUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setQrImageUrl("")}
+                        aria-label="Remove custom QR code"
+                        className="min-w-[44px] min-h-[44px] rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/20 flex items-center justify-center"
+                      >
+                        <Trash2 className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </section>
+
+        {(canManageSettings || canManageQrUpi) && (
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={saving || uploadingPhoto || uploadingQr}
+              className="w-full sm:w-auto min-h-[48px] px-10 bg-[#d9f99d] hover:bg-lime-300 rounded-2xl inline-flex items-center justify-center gap-2.5 shadow-md active:scale-[0.98] transition-all disabled:opacity-50 text-xs font-black uppercase text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-700"
+            >
+              {saving ? (
+                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Save className="w-4 h-4" aria-hidden="true" />
+              )}
+              <span>{saving ? "Saving..." : "Save Settings"}</span>
+            </button>
+          </div>
+        )}
+      </form>
+
+      {isUpiConfirmOpen && canManageQrUpi && (
+        <UpiConfirmModal
+          upiId={upiId}
+          saving={saving}
+          onConfirmSave={performSave}
+          onCancel={() => setIsUpiConfirmOpen(false)}
+        />
+      )}
+    </div>
   );
 }

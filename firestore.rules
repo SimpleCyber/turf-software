@@ -1,0 +1,149 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ============================================
+    // SECURITY HELPER FUNCTIONS
+    // ============================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function memberPath(turfId) {
+      return /databases/$(database)/documents/turfs/$(turfId)/members/$(request.auth.uid);
+    }
+
+    function isActiveMember(turfId) {
+      return isSignedIn()
+        && exists(memberPath(turfId))
+        && get(memberPath(turfId)).data.isActive == true;
+    }
+
+    function isActiveTurfAdmin(turfId) {
+      return isActiveMember(turfId)
+        && get(memberPath(turfId)).data.role == "turf_admin";
+    }
+
+    // Default deny: all un explicitly matched collections/documents are locked down.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ============================================
+    // USERS & USER SUBCOLLECTIONS
+    // ============================================
+
+    match /users/{uid} {
+      allow read: if isSignedIn() && request.auth.uid == uid;
+
+      // Users can create their own profile without privilege fields (role, isBlocked, unblockRequest).
+      allow create: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly([
+          'id',
+          'name',
+          'email',
+          'phone',
+          'photoURL',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.id == uid;
+
+      // Users can update only safe profile fields on their own document.
+      allow update: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name',
+          'phone',
+          'photoURL',
+          'updatedAt'
+        ]);
+
+      allow delete: if false;
+
+      match /recentTurfs/{turfId} {
+        allow read: if isSignedIn() && request.auth.uid == uid;
+        allow create, update: if isSignedIn()
+          && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly([
+            'turfId',
+            'slug',
+            'name',
+            'city',
+            'sports',
+            'coverImage',
+            'minPrice',
+            'visitedAt'
+          ])
+          && request.resource.data.turfId == turfId
+          && request.resource.data.name is string
+          && request.resource.data.name.size() <= 100
+          && request.resource.data.slug is string
+          && request.resource.data.slug.size() <= 40
+          && request.resource.data.sports is list
+          && request.resource.data.sports.size() <= 10;
+        allow delete: if isSignedIn() && request.auth.uid == uid;
+      }
+
+      // Managed strictly by server APIs (onboarding, sub-admins, claim-invites, webhooks).
+      match /adminTurfs/{turfId} {
+        allow read: if isSignedIn() && request.auth.uid == uid;
+        allow write: if false;
+      }
+    }
+
+    // ============================================
+    // TENANT-SCOPED TURF DATA
+    // ============================================
+
+    match /turfs/{turfId} {
+      // Public discovery & /t/[slug] pages read sanitized projections via server APIs only.
+      allow read: if isActiveMember(turfId);
+      allow write: if false;
+
+      match /courts/{courtId} {
+        allow read: if isActiveMember(turfId);
+        allow write: if false;
+      }
+
+      // Players may read only their own bookings; admin booking reads go through
+      // RBAC-enforced /api/turfs/[turfId]/bookings so payment fields are stripped cleanly.
+      match /bookings/{bookingId} {
+        allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
+        allow write: if false;
+      }
+
+      match /members/{uid} {
+        allow read: if isSignedIn() && (request.auth.uid == uid || isActiveTurfAdmin(turfId));
+        allow write: if false;
+      }
+
+      // Server-only operational and audit subcollections.
+      match /invites/{email} {
+        allow read, write: if false;
+      }
+
+      match /bookingHistory/{historyId} {
+        allow read, write: if false;
+      }
+
+      match /dailyStats/{date} {
+        allow read, write: if false;
+      }
+    }
+
+    // ============================================
+    // SERVER-ONLY PLATFORM COLLECTIONS
+    // ============================================
+
+    match /turfSlugs/{slug} {
+      allow read, write: if false;
+    }
+
+    match /dodoWebhookEvents/{webhookId} {
+      allow read, write: if false;
+    }
+  }
+}

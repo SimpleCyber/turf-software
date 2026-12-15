@@ -1,154 +1,229 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import {
-  collection,
-  query,
-  onSnapshot,
-  where,
-  documentId,
-  getDocs,
-  Timestamp,
-} from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { Booking } from "@/app/types";
+import { getAdminBookings } from "@/services/adminService";
+import { ApiError } from "@/services/apiClient";
+import { getTurfAvailability } from "@/services/turfService";
+import type { SerializedBooking } from "@/types/firebase";
 
-export function useBookings(user: any) {
-  const [groundBookings, setGroundBookings] = useState<Record<string, any[]>>(
-    {},
+export interface UseBookingsOptions {
+  turfId?: string | null;
+  date?: string;
+  mode?: "public" | "admin";
+  timezone?: string;
+  enabled?: boolean;
+  pollIntervalMs?: number;
+}
+
+export interface UseBookingsResult {
+  groundBookings: Record<string, Booking[]>;
+  allBookings: Booking[];
+  bookings: Booking[];
+  loading: boolean;
+  error: string | null;
+  canViewPayments: boolean;
+  refresh: () => Promise<void>;
+}
+
+function getTodayDateString(timezone: string): string {
+  try {
+    const formatter = new Intl.DateTimeFormat("en-CA", {
+      timeZone: timezone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    return formatter.format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
+function toFractionalHourInTimezone(ms: number, timezone: string): number {
+  try {
+    const formatter = new Intl.DateTimeFormat("en-US", {
+      timeZone: timezone,
+      hour12: false,
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    const parts = formatter.formatToParts(new Date(ms));
+    const hourRaw = Number(
+      parts.find((p) => p.type === "hour")?.value ?? "0",
+    );
+    const minute = Number(
+      parts.find((p) => p.type === "minute")?.value ?? "0",
+    );
+    const hour = hourRaw === 24 ? 0 : hourRaw;
+    return hour + minute / 60;
+  } catch {
+    const d = new Date(ms);
+    return d.getHours() + d.getMinutes() / 60;
+  }
+}
+
+function serializeBookingToClient(
+  item: SerializedBooking,
+  timezone: string,
+): Booking {
+  const startHour = toFractionalHourInTimezone(item.startTime, timezone);
+  const rawEndHour = toFractionalHourInTimezone(item.endTime, timezone);
+  const endHour =
+    rawEndHour === 0 && item.endTime > item.startTime ? 24 : rawEndHour;
+
+  return {
+    id: item.id,
+    turfId: item.turfId,
+    turfName: item.turfName,
+    turfSlug: item.turfSlug,
+    userId: item.userId,
+    userName: item.userName,
+    userPhone: item.userPhone,
+    sport: item.sport,
+    startTime: startHour,
+    endTime: endHour,
+    startTimestamp: item.startTime,
+    endTimestamp: item.endTime,
+    amount: item.totalAmount,
+    courtId: item.courtId,
+    date: item.date,
+    status: item.status,
+    totalAmount: item.totalAmount,
+    reservationFee: item.reservationFee,
+    remainingAmount: item.remainingAmount,
+    isRemainingPaid: item.isRemainingPaid,
+    paymentScreenshotUrl: item.paymentScreenshotUrl,
+    paymentStatus: item.paymentStatus,
+    rejectionReason: item.rejectionReason,
+    isAdminBooking: item.isAdminBooking,
+  };
+}
+
+function groupBookingsBySport(bookings: Booking[]): Record<string, Booking[]> {
+  const grouped: Record<string, Booking[]> = {};
+  for (const booking of bookings) {
+    const sportUpper = String(booking.sport ?? "").toUpperCase();
+    const key = sportUpper === "BADMINTON" ? "Badminton" : "Football";
+    if (!grouped[key]) grouped[key] = [];
+    grouped[key].push(booking);
+  }
+  return grouped;
+}
+
+/**
+ * Bounded turf-scoped bookings/availability hook.
+ * Replaces legacy unscoped `collection(db, "bookings")` & `collection(db, "users")` scans
+ * with single-turf, single-date API queries (`GET /api/turfs/[turfId]/availability` or `/bookings`).
+ */
+export function useBookings(
+  options: UseBookingsOptions = {},
+): UseBookingsResult {
+  const {
+    turfId,
+    date,
+    mode = "public",
+    timezone = "Asia/Kolkata",
+    enabled = true,
+    pollIntervalMs = 0,
+  } = options;
+
+  const targetDate = useMemo(
+    () => date || getTodayDateString(timezone),
+    [date, timezone],
   );
-  const [allBookings, setAllBookings] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [userCache, setUserCache] = useState<Record<string, string>>({});
-  const userCacheRef = useRef<Record<string, string>>({});
+
+  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [loading, setLoading] = useState<boolean>(Boolean(enabled && turfId));
+  const [error, setError] = useState<string | null>(null);
+  const [canViewPayments, setCanViewPayments] = useState<boolean>(false);
+
+  const fetchBookings = useCallback(async () => {
+    if (!enabled || !turfId) {
+      setBookings([]);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      if (mode === "admin") {
+        const res = await getAdminBookings(turfId, {
+          date: targetDate,
+          limit: 50,
+        });
+        setCanViewPayments(Boolean(res.canViewPayments));
+        setBookings(
+          res.bookings.map((b) => serializeBookingToClient(b, timezone)),
+        );
+      } else {
+        const res = await getTurfAvailability(turfId, targetDate);
+        setCanViewPayments(false);
+        setBookings(
+          res.slots.map((slot, index) => ({
+            id: `slot_${res.date}_${slot.courtId}_${slot.startHour}_${slot.endHour}_${index}`,
+            turfId,
+            courtId: slot.courtId,
+            sport: slot.sport,
+            date: res.date,
+            startTime: slot.startHour,
+            endTime: slot.endHour,
+            status: slot.status,
+          })),
+        );
+      }
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else if (err instanceof Error) {
+        setError(err.message);
+      } else {
+        setError("Failed to load bookings");
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [enabled, turfId, mode, targetDate, timezone]);
 
   useEffect(() => {
-    // Optimization: Filter by date to only fetch recent/future bookings
-    const today = new Date();
-    today.setHours(0, 0, 0, 0); // Start of today
-
-    const q = query(
-      collection(db, "bookings"),
-      where("startTime", ">=", Timestamp.fromDate(today)),
-    );
-
-    const unsubscribe = onSnapshot(q, async (snapshot) => {
-      console.log(
-        `[useBookings] Received snapshot with ${snapshot.size} bookings`,
-      );
-      const bookingsByGround: Record<string, any[]> = {};
-      const missingUserIds = new Set<string>();
-      const currentCache = { ...userCacheRef.current };
-      const tempBookings: any[] = [];
-
-      snapshot.forEach((doc) => {
-        const data = doc.data() as any;
-        let startHour = 0;
-        let endHour = 0;
-
-        if (data.startTime?.toDate) {
-          const start = data.startTime.toDate();
-          startHour = start.getHours() + start.getMinutes() / 60;
-        } else if (typeof data.startTime === "number") {
-          startHour = data.startTime;
+    let cancelled = false;
+    Promise.resolve()
+      .then(() => {
+        if (!cancelled) {
+          return fetchBookings();
         }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchBookings]);
 
-        if (data.endTime?.toDate) {
-          const end = data.endTime.toDate();
-          endHour = end.getHours() + end.getMinutes() / 60;
-          if (endHour === 0 && data.startTime?.toDate) {
-            const start = data.startTime.toDate();
-            if (end.getTime() > start.getTime()) {
-              endHour = 24;
-            }
-          }
-        } else if (typeof data.endTime === "number") {
-          endHour = data.endTime;
-        }
+  useEffect(() => {
+    if (!enabled || !turfId || pollIntervalMs <= 0) {
+      return;
+    }
+    const timer = setInterval(() => {
+      void fetchBookings();
+    }, pollIntervalMs);
+    return () => clearInterval(timer);
+  }, [enabled, turfId, pollIntervalMs, fetchBookings]);
 
-        let courtNumber: 1 | 2 | undefined = undefined;
-        if (data.courtId === "badminton_1" || data.courtId === "Court 1")
-          courtNumber = 1;
-        else if (data.courtId === "badminton_2" || data.courtId === "Court 2")
-          courtNumber = 2;
-        else if (data.court === 1 || data.court === 2) courtNumber = data.court;
+  const groundBookings = useMemo(
+    () => groupBookingsBySport(bookings),
+    [bookings],
+  );
 
-        const startTs = data.startTime?.toDate
-          ? data.startTime.toDate().getTime()
-          : undefined;
-        const endTs = data.endTime?.toDate
-          ? data.endTime.toDate().getTime()
-          : undefined;
-
-        const booking = {
-          id: doc.id,
-          ...data,
-          startTime: startHour,
-          endTime: endHour,
-          startTimestamp: startTs,
-          endTimestamp: endTs,
-          amount: data.totalAmount || data.amount,
-          court: courtNumber,
-        };
-
-        if (booking.userId && !currentCache[booking.userId]) {
-          missingUserIds.add(booking.userId);
-        }
-        tempBookings.push(booking);
-      });
-
-      // Fetch missing metadata in parallel chunks
-      if (missingUserIds.size > 0) {
-        const ids = Array.from(missingUserIds);
-        const fetchPromises = [];
-
-        for (let i = 0; i < ids.length; i += 30) {
-          const chunk = ids.slice(i, i + 30);
-          const usersQ = query(
-            collection(db, "users"),
-            where(documentId(), "in", chunk),
-          );
-
-          fetchPromises.push(getDocs(usersQ));
-        }
-
-        const snapshots = await Promise.all(fetchPromises);
-        snapshots.forEach((snap) => {
-          snap.forEach((uDoc) => {
-            const uData = uDoc.data();
-            if (uData.photoURL) {
-              currentCache[uDoc.id] = uData.photoURL;
-            }
-          });
-        });
-
-        userCacheRef.current = currentCache;
-        setUserCache(currentCache);
-      }
-
-      const allList: any[] = [];
-      tempBookings.forEach((booking) => {
-        if (booking.userId && currentCache[booking.userId]) {
-          booking.userPhotoURL = currentCache[booking.userId];
-        }
-        allList.push(booking);
-        const sportUpper = booking.sport?.toUpperCase() || "";
-        let groundKey = "";
-        if (sportUpper === "FOOTBALL" || sportUpper === "CRICKET")
-          groundKey = "Football";
-        else if (sportUpper === "BADMINTON") groundKey = "Badminton";
-        else groundKey = "Football";
-
-        if (groundKey) {
-          if (!bookingsByGround[groundKey]) bookingsByGround[groundKey] = [];
-          bookingsByGround[groundKey].push(booking);
-        }
-      });
-      setGroundBookings(bookingsByGround);
-      setAllBookings(allList);
-      setLoading(false);
-    });
-    return () => unsubscribe();
-  }, [user]);
-
-  return { groundBookings, allBookings, loading, userCache };
+  return {
+    groundBookings,
+    allBookings: bookings,
+    bookings,
+    loading,
+    error,
+    canViewPayments,
+    refresh: fetchBookings,
+  };
 }

@@ -1,224 +1,225 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
-  getSuperSettings,
-  updateSuperSettings,
-  getAllAdmins,
-  toggleAdminBlock,
-  updateAdminPaymentStatus,
-  approveUnblockRequest,
-  addAdminByEmail,
-  removeAdminRole,
-  SuperSettings,
-} from "@/services/superAdminService";
-import { User } from "@/types/firebase";
-import { Loader2 } from "lucide-react";
-import SuperAdminHeader from "@/components/super-admin/SuperAdminHeader";
-import GlobalConfigForm from "@/components/super-admin/GlobalConfigForm";
-import AddAdminForm from "@/components/super-admin/AddAdminForm";
+  AlertCircle,
+  Building2,
+  CheckCircle2,
+  Clock,
+  CreditCard,
+  ShieldAlert,
+} from "lucide-react";
 import AdminTable from "@/components/super-admin/AdminTable";
-import PaymentScreenshotModal from "@/components/super-admin/PaymentScreenshotModal";
+import SuperAdminHeader from "@/components/super-admin/SuperAdminHeader";
+import {
+  getSuperAdminSummary,
+  getSuperAdminTurfs,
+  type SuperAdminSummaryResponse,
+} from "@/services/superAdminService";
+import type { SuperAdminTurfSummary, TurfStatus } from "@/types/firebase";
 
+type StatusFilter = "all" | TurfStatus;
+
+const FILTER_OPTIONS: { value: StatusFilter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "published", label: "Published" },
+  { value: "unpublished", label: "Unpublished" },
+  { value: "suspended", label: "Suspended" },
+];
+
+/**
+ * Strictly read-only Super Admin Platform Inspector (`/super-admin`).
+ * Uses server-bounded `.count()` summary (`getSuperAdminSummary`) and cursor-paginated
+ * turf directory (`getSuperAdminTurfs`, limit 25). Zero manual admin creation,
+ * block/unblock, payment overrides, or global settings forms exist here (`SPEC.md §3.2`).
+ */
 export default function SuperAdminDashboard() {
-  const [settings, setSettings] = useState<SuperSettings>({
-    upiId: "",
-    subscriptionFee: 0,
-    gracePeriodDays: 3,
-  });
-  const [admins, setAdmins] = useState<User[]>([]);
+  const [summary, setSummary] = useState<SuperAdminSummaryResponse | null>(null);
+  const [turfs, setTurfs] = useState<SuperAdminTurfSummary[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [loading, setLoading] = useState(true);
-  const [savingSettings, setSavingSettings] = useState(false);
-  const [updatingAdmin, setUpdatingAdmin] = useState<string | null>(null);
-  const [selectedScreenshot, setSelectedScreenshot] = useState<{
-    adminId: string;
-    url: string;
-  } | null>(null);
-  const [newAdminEmail, setNewAdminEmail] = useState("");
-  const [addingAdmin, setAddingAdmin] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    async function fetchData() {
-      try {
-        const [fetchedSettings, fetchedAdmins] = await Promise.all([
-          getSuperSettings(),
-          getAllAdmins(),
-        ]);
-        setSettings(fetchedSettings);
-        setAdmins(fetchedAdmins);
-      } catch (error) {
-        console.error("Error fetching data:", error);
-      } finally {
-        setLoading(false);
-      }
+  const loadInspectorData = useCallback(async (filter: StatusFilter) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [summaryRes, turfsRes] = await Promise.all([
+        getSuperAdminSummary(),
+        getSuperAdminTurfs({
+          limit: 25,
+          status: filter === "all" ? undefined : filter,
+        }),
+      ]);
+      setSummary(summaryRes);
+      setTurfs(turfsRes.turfs ?? []);
+      setNextCursor(turfsRes.nextCursor ?? null);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to load platform inspection data.",
+      );
+    } finally {
+      setLoading(false);
     }
-    fetchData();
   }, []);
 
-  const handleUpdateSettings = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSavingSettings(true);
-    try {
-      await updateSuperSettings(settings);
-      alert("Settings updated successfully!");
-    } catch (error) {
-      console.error("Error updating settings:", error);
-      alert("Failed to update settings.");
-    } finally {
-      setSavingSettings(false);
-    }
-  };
+  useEffect(() => {
+    let cancelled = false;
+    Promise.resolve()
+      .then(() => {
+        if (!cancelled) {
+          return loadInspectorData(statusFilter);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [statusFilter, loadInspectorData]);
 
-  const handleToggleBlock = async (adminId: string, isBlocked: boolean) => {
-    setUpdatingAdmin(adminId);
+  const handleLoadMore = async () => {
+    if (!nextCursor || loadingMore) return;
+    setLoadingMore(true);
     try {
-      await toggleAdminBlock(adminId, !isBlocked);
-      setAdmins(
-        admins.map((a) =>
-          a.id === adminId ? { ...a, isBlocked: !isBlocked } : a,
-        ),
+      const page = await getSuperAdminTurfs({
+        limit: 25,
+        cursor: nextCursor,
+        status: statusFilter === "all" ? undefined : statusFilter,
+      });
+      setTurfs((prev) => [...prev, ...(page.turfs ?? [])]);
+      setNextCursor(page.nextCursor ?? null);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to load additional turfs.",
       );
-    } catch (error) {
-      console.error("Error toggling block:", error);
     } finally {
-      setUpdatingAdmin(null);
+      setLoadingMore(false);
     }
   };
 
-  const handleUpdatePayment = async (adminId: string) => {
-    const currentMonth = new Date().toISOString().slice(0, 7); // YYYY-MM
-    setUpdatingAdmin(adminId);
-    try {
-      await updateAdminPaymentStatus(adminId, currentMonth);
-      setAdmins(
-        admins.map((a) =>
-          a.id === adminId ? ({ ...a, lastPaidMonth: currentMonth } as any) : a,
-        ),
-      );
-    } catch (error) {
-      console.error("Error updating payment:", error);
-    } finally {
-      setUpdatingAdmin(null);
-    }
-  };
-
-  const handleApproveUnblock = async (adminId: string) => {
-    setUpdatingAdmin(adminId);
-    try {
-      await approveUnblockRequest(adminId);
-      setAdmins(
-        admins.map((a) =>
-          a.id === adminId
-            ? ({
-                ...a,
-                isBlocked: false,
-                lastPaidMonth: currentMonthStr,
-                unblockRequest: {
-                  ...(a as any).unblockRequest,
-                  status: "APPROVED",
-                },
-              } as any)
-            : a,
-        ),
-      );
-      setSelectedScreenshot(null);
-    } catch (error) {
-      console.error("Error approving unblock:", error);
-    } finally {
-      setUpdatingAdmin(null);
-    }
-  };
-
-  const handleAddAdmin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newAdminEmail) return;
-    setAddingAdmin(true);
-    try {
-      const { success, error } = await addAdminByEmail(newAdminEmail);
-      if (success) {
-        setNewAdminEmail("");
-        // Refresh admin list
-        const updatedAdmins = await getAllAdmins();
-        setAdmins(updatedAdmins);
-        alert("Admin added successfully!");
-      } else {
-        alert(error || "Failed to add admin");
-      }
-    } catch (error) {
-      console.error("Error adding admin:", error);
-    } finally {
-      setAddingAdmin(false);
-    }
-  };
-
-  const handleRemoveAdmin = async (userId: string) => {
-    if (!confirm("Are you sure you want to remove this admin?")) return;
-    setUpdatingAdmin(userId);
-    try {
-      await removeAdminRole(userId);
-      setAdmins(admins.filter((a) => a.id !== userId));
-    } catch (error) {
-      console.error("Error removing admin:", error);
-    } finally {
-      setUpdatingAdmin(null);
-    }
-  };
-
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-zinc-50 dark:bg-zinc-950">
-        <Loader2 className="w-10 h-10 text-lime-500 animate-spin" />
-      </div>
-    );
-  }
-
-  const currentMonthStr = new Date().toISOString().slice(0, 7);
+  const kpiCards = [
+    {
+      label: "Total Turfs",
+      value: summary?.totalTurfs ?? 0,
+      icon: Building2,
+      tone: "bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-white",
+    },
+    {
+      label: "Published",
+      value: summary?.publishedTurfs ?? 0,
+      icon: CheckCircle2,
+      tone: "bg-lime-100 dark:bg-lime-900/30 text-lime-900 dark:text-lime-300",
+    },
+    {
+      label: "Unpublished",
+      value: summary?.unpublishedTurfs ?? 0,
+      icon: Clock,
+      tone: "bg-amber-100 dark:bg-amber-900/30 text-amber-900 dark:text-amber-300",
+    },
+    {
+      label: "Suspended",
+      value: summary?.suspendedTurfs ?? 0,
+      icon: ShieldAlert,
+      tone: "bg-red-100 dark:bg-red-900/30 text-red-800 dark:text-red-300",
+    },
+    {
+      label: "Active Subscriptions",
+      value: summary?.activeSubscriptions ?? 0,
+      icon: CreditCard,
+      tone: "bg-emerald-100 dark:bg-emerald-900/30 text-emerald-900 dark:text-emerald-300",
+    },
+  ];
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] dark:bg-zinc-950 font-sans p-6 lg:p-12">
-      <div className="max-w-7xl mx-auto space-y-12">
+    <div className="min-h-screen bg-[#f8fafc] dark:bg-zinc-950 text-zinc-900 dark:text-white">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-6">
         <SuperAdminHeader />
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          <section className="lg:col-span-1 space-y-6">
-            <GlobalConfigForm
-              settings={settings}
-              setSettings={setSettings}
-              onSubmit={handleUpdateSettings}
-              savingSettings={savingSettings}
-            />
-            <AddAdminForm
-              newAdminEmail={newAdminEmail}
-              setNewAdminEmail={setNewAdminEmail}
-              onSubmit={handleAddAdmin}
-              addingAdmin={addingAdmin}
-            />
+        <main className="space-y-6">
+          {error && (
+            <div
+              role="alert"
+              className="p-4 rounded-2xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 flex items-center gap-3 text-sm font-bold text-red-800 dark:text-red-200"
+            >
+              <AlertCircle className="w-5 h-5 shrink-0" aria-hidden="true" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {/* Summary KPI Cards */}
+          <section aria-labelledby="platform-summary-heading">
+            <h2 id="platform-summary-heading" className="sr-only">
+              Platform summary metrics
+            </h2>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+              {kpiCards.map((card) => {
+                const Icon = card.icon;
+                return (
+                  <div
+                    key={card.label}
+                    className="bg-white dark:bg-zinc-900 rounded-2xl p-4 sm:p-5 border border-zinc-200 dark:border-zinc-800 shadow-sm"
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <span className="text-[11px] font-black uppercase tracking-wider text-zinc-600 dark:text-zinc-300">
+                        {card.label}
+                      </span>
+                      <span
+                        className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${card.tone}`}
+                      >
+                        <Icon className="w-4 h-4" aria-hidden="true" />
+                      </span>
+                    </div>
+                    <p className="text-2xl sm:text-3xl font-black text-zinc-900 dark:text-white">
+                      {loading && !summary ? "—" : card.value.toLocaleString("en-IN")}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
           </section>
 
-          <section className="lg:col-span-2 space-y-6">
-            <AdminTable
-              admins={admins}
-              currentMonthStr={currentMonthStr}
-              updatingAdmin={updatingAdmin}
-              onViewScreenshot={(adminId, url) =>
-                setSelectedScreenshot({ adminId, url })
-              }
-              onUpdatePayment={handleUpdatePayment}
-              onToggleBlock={handleToggleBlock}
-              onRemoveAdmin={handleRemoveAdmin}
-            />
+          {/* Status Filter Bar */}
+          <section aria-label="Filter turfs by publication status">
+            <div
+              role="group"
+              aria-label="Turf status filter"
+              className="inline-flex flex-wrap gap-1.5 bg-white dark:bg-zinc-900 p-1.5 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-sm"
+            >
+              {FILTER_OPTIONS.map((opt) => {
+                const active = statusFilter === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setStatusFilter(opt.value)}
+                    className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 ${
+                      active
+                        ? "bg-zinc-900 dark:bg-white text-white dark:text-zinc-950"
+                        : "text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
           </section>
-        </div>
+
+          {/* Paginated Read-Only Turf Table */}
+          <AdminTable
+            turfs={turfs}
+            loading={loading}
+            loadingMore={loadingMore}
+            hasMore={Boolean(nextCursor)}
+            onLoadMore={() => void handleLoadMore()}
+          />
+        </main>
       </div>
-
-      {selectedScreenshot && (
-        <PaymentScreenshotModal
-          selectedScreenshot={selectedScreenshot}
-          onClose={() => setSelectedScreenshot(null)}
-          onApprove={handleApproveUnblock}
-          updatingAdmin={updatingAdmin}
-        />
-      )}
     </div>
   );
 }

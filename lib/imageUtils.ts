@@ -1,115 +1,164 @@
-/**
- * Converts an image URL to a base64 string.
- * This is useful for saving profile pictures directly in Firestore.
- */
-export async function urlToBase64(url: string): Promise<string> {
-  try {
-    const response = await fetch(url);
-    const blob = await response.blob();
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onloadend = () => resolve(reader.result as string);
-      reader.onerror = reject;
-      reader.readAsDataURL(blob);
-    });
-  } catch (error) {
-    console.error("Error converting URL to base64:", error);
-    return "";
-  }
+export const ALLOWED_IMAGE_MIME_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+] as const;
+
+export const MAX_UPLOAD_IMAGE_BYTES = 5 * 1024 * 1024; // 5MB
+
+export interface ImageValidationResult {
+  valid: boolean;
+  error?: string;
 }
 
 /**
- * Converts a File object (from input type="file") to a base64 string.
+ * Validates client-selected image files before compressing or sending to `POST /api/upload`.
+ * Enforces JPEG/PNG/WebP MIME types and the 5MB upload limit (SPEC.md §4.1).
  */
-export async function fileToBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
-
-/**
- * Validates if a string is a base64 image.
- */
-export function isBase64Image(str: string): boolean {
-  return str.startsWith("data:image/");
-}
-
-/**
- * Compresses an image file to a target size (in bytes).
- * Uses canvas to reduce quality iteratively.
- * @param file - The image file to compress
- * @param maxSizeBytes - Maximum size in bytes (default: 700KB)
- * @returns A compressed base64 string
- */
-export async function compressImage(
+export function validateImageFile(
   file: File,
-  maxSizeBytes: number = 700 * 1024,
-): Promise<string> {
-  return new Promise((resolve, reject) => {
+  maxBytes: number = MAX_UPLOAD_IMAGE_BYTES,
+): ImageValidationResult {
+  if (!file) {
+    return { valid: false, error: "Please select an image file." };
+  }
+
+  if (
+    !ALLOWED_IMAGE_MIME_TYPES.includes(
+      file.type as (typeof ALLOWED_IMAGE_MIME_TYPES)[number],
+    )
+  ) {
+    return {
+      valid: false,
+      error: "Only JPEG, PNG, and WebP images are supported.",
+    };
+  }
+
+  if (file.size <= 0) {
+    return { valid: false, error: "Selected image file is empty." };
+  }
+
+  if (file.size > maxBytes) {
+    const maxMb = (maxBytes / (1024 * 1024)).toFixed(1);
+    return {
+      valid: false,
+      error: `Image size must be under ${maxMb} MB.`,
+    };
+  }
+
+  return { valid: true };
+}
+
+/**
+ * Validates that a URL is an HTTPS remote URL and never a raw base64 data URI.
+ */
+export function isHttpsImageUrl(url: string | null | undefined): boolean {
+  if (!url || typeof url !== "string") {
+    return false;
+  }
+  return url.trim().startsWith("https://");
+}
+
+/**
+ * Compresses a browser `File` via HTML Canvas to stay comfortably below upload limits
+ * before transmitting to `POST /api/upload` (returns a `File`, never stored in Firestore).
+ */
+export async function compressImageToFile(
+  file: File,
+  options: { maxDimension?: number; quality?: number; targetBytes?: number } = {},
+): Promise<File> {
+  const validation = validateImageFile(file);
+  if (!validation.valid) {
+    throw new Error(validation.error || "Invalid image file");
+  }
+
+  const maxDimension = options.maxDimension ?? 1400;
+  const targetBytes = options.targetBytes ?? 900 * 1024;
+
+  if (file.size <= targetBytes) {
+    return file;
+  }
+
+  return new Promise<File>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = (event) => {
       const img = new Image();
       img.onload = () => {
-        const canvas = document.createElement("canvas");
         let width = img.width;
         let height = img.height;
 
-        // Max dimensions to reduce size
-        const maxDimension = 800;
         if (width > maxDimension || height > maxDimension) {
           if (width > height) {
-            height = (height / width) * maxDimension;
+            height = Math.round((height / width) * maxDimension);
             width = maxDimension;
           } else {
-            width = (width / height) * maxDimension;
+            width = Math.round((width / height) * maxDimension);
             height = maxDimension;
           }
         }
 
+        const canvas = document.createElement("canvas");
         canvas.width = width;
         canvas.height = height;
 
         const ctx = canvas.getContext("2d");
         if (!ctx) {
-          reject(new Error("Could not get canvas context"));
+          reject(new Error("Could not initialize image canvas context."));
           return;
         }
 
         ctx.drawImage(img, 0, 0, width, height);
 
-        // Start with high quality and reduce
-        let quality = 0.9;
-        let base64 = canvas.toDataURL("image/jpeg", quality);
+        const outputType =
+          file.type === "image/png" ? "image/png" : "image/jpeg";
+        const initialQuality = options.quality ?? 0.85;
 
-        // Iteratively reduce quality until under maxSizeBytes
-        while (base64.length > maxSizeBytes && quality > 0.1) {
-          quality -= 0.1;
-          base64 = canvas.toDataURL("image/jpeg", quality);
-        }
+        const encode = (q: number) => {
+          canvas.toBlob(
+            (blob) => {
+              if (!blob) {
+                reject(new Error("Image compression failed."));
+                return;
+              }
+              if (
+                blob.size > targetBytes &&
+                outputType === "image/jpeg" &&
+                q > 0.35
+              ) {
+                encode(Math.max(0.35, q - 0.15));
+                return;
+              }
+              const ext = outputType === "image/png" ? "png" : "jpg";
+              const baseName = file.name.replace(/\.[^.]+$/, "") || "upload";
+              resolve(
+                new File([blob], `${baseName}.${ext}`, { type: outputType }),
+              );
+            },
+            outputType,
+            q,
+          );
+        };
 
-        resolve(base64);
+        encode(initialQuality);
       };
-      img.onerror = reject;
-      img.src = event.target?.result as string;
+      img.onerror = () => reject(new Error("Failed to decode selected image."));
+      img.src = String(event.target?.result ?? "");
     };
-    reader.onerror = reject;
+    reader.onerror = () => reject(new Error("Failed to read selected file."));
     reader.readAsDataURL(file);
   });
 }
 
 /**
- * Processes an image file for upload.
- * Compresses if over 700KB, otherwise converts to base64.
+ * Converts an image `File` to a temporary data URI purely for transient upload transport
+ * when needed; never persist the returned data URI into Firestore.
  */
-export async function processImageForUpload(file: File): Promise<string> {
-  const MAX_SIZE = 700 * 1024; // 700KB
-
-  if (file.size > MAX_SIZE) {
-    return compressImage(file, MAX_SIZE);
-  }
-
-  return fileToBase64(file);
+export async function fileToUploadDataUri(file: File): Promise<string> {
+  const compressed = await compressImageToFile(file);
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ""));
+    reader.onerror = () => reject(new Error("Failed to read image file."));
+    reader.readAsDataURL(compressed);
+  });
 }

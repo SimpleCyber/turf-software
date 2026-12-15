@@ -1,14 +1,21 @@
 "use client";
 
 import { X, Calendar, Loader2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import TimeSelect from "./TimeSelect";
-import { Court } from "@/types/firebase";
+import type { Booking } from "@/app/types";
+import type { HookCourt } from "@/hooks/useCourts";
+import { calculateBookingPrice } from "@/services/bookingService";
+import type {
+  SportType,
+  TurfPaymentConfig,
+  TurfPricingDefaults,
+} from "@/types/firebase";
 
 type BookingModalProps = {
   selectedSport: string;
   setSelectedSport: (sport: string) => void;
-  courts: Court[];
+  courts: HookCourt[];
   selectedCourtId: string;
   setSelectedCourtId: (courtId: string) => void;
   newBookingStart: string;
@@ -17,20 +24,51 @@ type BookingModalProps = {
   setNewBookingEnd: (time: string) => void;
   onClose: () => void;
   onConfirm: () => Promise<void>;
-  calculateAmount: (
-    start: string,
-    end: string,
-    sport: string,
-    court?: Court,
-  ) => number;
-  existingBookings: any[];
+  existingBookings: Booking[];
   reservationFee: number;
+  pricingDefaults: TurfPricingDefaults;
+  paymentConfig: TurfPaymentConfig;
   openHour?: number;
   closeHour?: number;
   availableSports?: string[];
+  selectedDateStr?: string;
+  timezone?: string;
   isAdmin?: boolean;
 };
 
+function getTodayAndNowInTimezone(timezone: string): {
+  todayStr: string;
+  nowHours: number;
+} {
+  const now = new Date();
+  try {
+    const todayStr = new Intl.DateTimeFormat("en-CA", {
+      timeZone: timezone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(now);
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: timezone,
+      hour12: false,
+      hour: "2-digit",
+      minute: "2-digit",
+    }).formatToParts(now);
+    const rawH = Number(parts.find((p) => p.type === "hour")?.value ?? "0");
+    const m = Number(parts.find((p) => p.type === "minute")?.value ?? "0");
+    const h = rawH === 24 ? 0 : rawH;
+    return { todayStr, nowHours: h + m / 60 };
+  } catch {
+    const todayStr = now.toISOString().slice(0, 10);
+    return { todayStr, nowHours: now.getHours() + now.getMinutes() / 60 };
+  }
+}
+
+/**
+ * Accessible slot booking modal.
+ * Uses the canonical `calculateBookingPrice` from `services/bookingService.ts`
+ * so client price previews match server-side pricing 1:1.
+ */
 export default function BookingModal({
   selectedSport,
   setSelectedSport,
@@ -43,20 +81,33 @@ export default function BookingModal({
   setNewBookingEnd,
   onClose,
   onConfirm,
-  calculateAmount,
   existingBookings,
   reservationFee,
+  pricingDefaults,
+  paymentConfig,
   openHour = 0,
   closeHour = 24,
   availableSports,
-  isAdmin,
+  selectedDateStr,
+  timezone = "Asia/Kolkata",
+  isAdmin = false,
 }: BookingModalProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
   const timeToNumber = (val: string) => {
     const [h, m] = val.split(":").map(Number);
-    return h + m / 60;
+    return (h || 0) + (m || 0) / 60;
   };
 
   const startVal = timeToNumber(newBookingStart);
@@ -64,9 +115,10 @@ export default function BookingModal({
   const effectiveEndVal =
     newBookingEnd === "00:00" && startVal > 0 ? 24 : endVal;
 
-  const now = new Date();
-  const nowVal = now.getHours() + now.getMinutes() / 60;
-  const isPastTime = startVal < nowVal;
+  const { todayStr, nowHours } = getTodayAndNowInTimezone(timezone);
+  const isToday = !selectedDateStr || selectedDateStr === todayStr;
+  const isPastDate = Boolean(selectedDateStr && selectedDateStr < todayStr);
+  const isPastTime = isPastDate || (isToday && startVal < nowHours);
   const isNextDay = effectiveEndVal < startVal;
   const isSameTime = effectiveEndVal === startVal;
   const isOutsideHours = startVal < openHour || effectiveEndVal > closeHour;
@@ -74,150 +126,219 @@ export default function BookingModal({
   const activeCourt =
     courts.find((c) => c.id === selectedCourtId) || courts[0];
 
-  const todayMidnight = new Date();
-  todayMidnight.setHours(0, 0, 0, 0);
-  const midnightMs = todayMidnight.getTime();
-
   const hasOverlap = existingBookings.some((b) => {
     if (!activeCourt) return false;
     if (b.status === "CANCELLED" || b.status === "NO_SHOW") return false;
     const isSameOrConflicting =
       b.courtId === activeCourt.id ||
-      activeCourt.conflictingCourtIds?.includes(b.courtId);
+      activeCourt.conflictingCourtIds?.includes(b.courtId || "");
     if (!isSameOrConflicting) return false;
 
-    const bStart = b.startTimestamp
-      ? (b.startTimestamp - midnightMs) / (1000 * 60 * 60)
-      : b.startTime;
-    const bEnd = b.endTimestamp
-      ? (b.endTimestamp - midnightMs) / (1000 * 60 * 60)
-      : b.endTime;
-
-    return startVal < bEnd && effectiveEndVal > bStart;
+    return startVal < b.endTime && effectiveEndVal > b.startTime;
   });
+
+  const pricePreview = useMemo(() => {
+    if (isSameTime || isNextDay) {
+      return { totalAmount: 0, reservationFee };
+    }
+    try {
+      const base = new Date("2026-01-01T00:00:00Z").getTime();
+      const startMs = base + Math.round(startVal * 60) * 60_000;
+      const endMs = base + Math.round(effectiveEndVal * 60) * 60_000;
+      return calculateBookingPrice({
+        sport: selectedSport.toUpperCase() as SportType,
+        startTime: startMs,
+        endTime: endMs,
+        turf: { pricingDefaults, paymentConfig },
+        court: activeCourt,
+      });
+    } catch {
+      return { totalAmount: 0, reservationFee };
+    }
+  }, [
+    isSameTime,
+    isNextDay,
+    startVal,
+    effectiveEndVal,
+    selectedSport,
+    pricingDefaults,
+    paymentConfig,
+    activeCourt,
+    reservationFee,
+  ]);
 
   const handleConfirm = async () => {
     setLoading(true);
     setError("");
     try {
       await onConfirm();
-    } catch (err: any) {
-      setError(err.message || "Failed to create booking");
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error ? err.message : "Failed to create booking",
+      );
       setLoading(false);
     }
   };
 
+  const sportChoices = (availableSports || ["FOOTBALL", "CRICKET", "BADMINTON"])
+    .map((s) => s.toUpperCase())
+    .filter((s, idx, arr) => arr.indexOf(s) === idx);
+
   return (
-    <div className="fixed inset-0 bg-black/70 backdrop-blur-md z-[100] flex items-end sm:items-center justify-center p-3 sm:p-4">
-      <div className="bg-white dark:bg-zinc-950 w-full max-w-sm rounded-[28px] p-5 sm:p-6 shadow-2xl transition-all animate-in slide-in-from-bottom duration-300 relative max-h-[90vh] overflow-y-auto no-scrollbar">
+    <div
+      className="fixed inset-0 bg-black/70 backdrop-blur-md z-[100] flex items-end sm:items-center justify-center p-3 sm:p-4"
+      role="presentation"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="booking-modal-title"
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white dark:bg-zinc-950 w-full max-w-sm rounded-[28px] p-5 sm:p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto no-scrollbar border border-zinc-200 dark:border-zinc-800"
+      >
         <div className="w-10 h-1 bg-zinc-200 dark:bg-zinc-800 rounded-full mx-auto mb-4 sm:hidden" />
 
         <div className="flex justify-between items-center mb-4">
           <div>
-            <h3 className="text-xl font-black text-zinc-900 dark:text-white leading-tight">
+            <h2
+              id="booking-modal-title"
+              className="text-xl font-black text-zinc-900 dark:text-white leading-tight"
+            >
               New Booking
-            </h3>
-            <p className="text-[11px] font-bold text-zinc-400">
-              Select your preferred slot
+            </h2>
+            <p className="text-xs font-bold text-zinc-600 dark:text-zinc-300 mt-0.5">
+              Select your preferred court & time slot
             </p>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="bg-zinc-100 dark:bg-zinc-800 p-2 rounded-full hover:rotate-90 transition-transform"
+            aria-label="Close booking modal"
+            className="min-h-[44px] min-w-[44px] bg-zinc-100 dark:bg-zinc-800 rounded-full flex items-center justify-center hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
           >
-            <X className="w-4 h-4 text-zinc-400" />
+            <X className="w-4 h-4 text-zinc-700 dark:text-zinc-200" />
           </button>
         </div>
 
         {error && (
-          <div className="mb-3 p-3 bg-red-50 dark:bg-red-900/20 rounded-xl text-red-600 text-[11px] font-bold border border-red-100 dark:border-red-900/30">
+          <div
+            role="alert"
+            className="mb-3 p-3 bg-red-50 dark:bg-red-900/20 rounded-xl text-red-700 dark:text-red-300 text-xs font-bold border border-red-200 dark:border-red-900/40"
+          >
             {error}
           </div>
         )}
 
         {hasOverlap && (
-          <div className="mb-3 p-3 bg-orange-50 dark:bg-orange-900/20 rounded-xl text-orange-600 text-[11px] font-black border border-orange-100 dark:border-orange-900/30 animate-pulse">
-            ⚠️ This slot is already booked. Please choose another time.
+          <div
+            role="alert"
+            className="mb-3 p-3 bg-orange-50 dark:bg-orange-900/20 rounded-xl text-orange-800 dark:text-orange-300 text-xs font-bold border border-orange-200 dark:border-orange-900/40"
+          >
+            This slot overlaps with an existing booking. Please choose another
+            time.
           </div>
         )}
 
         {isPastTime && (
-          <div className="mb-3 p-3 bg-red-50 dark:bg-red-900/20 rounded-xl text-red-600 text-[11px] font-black border border-red-100 dark:border-red-900/30">
-            ⚠️ Cannot book a time in the past. Please choose an upcoming time.
+          <div
+            role="alert"
+            className="mb-3 p-3 bg-red-50 dark:bg-red-900/20 rounded-xl text-red-700 dark:text-red-300 text-xs font-bold border border-red-200 dark:border-red-900/40"
+          >
+            Cannot book a time in the past. Please choose an upcoming time.
           </div>
         )}
 
         {!isPastTime && isNextDay && (
-          <div className="mb-3 p-3 bg-red-50 dark:bg-red-900/20 rounded-xl text-red-600 text-[11px] font-black border border-red-100 dark:border-red-900/30">
-            ⚠️ Cannot book ahead of today&apos;s date.
+          <div
+            role="alert"
+            className="mb-3 p-3 bg-red-50 dark:bg-red-900/20 rounded-xl text-red-700 dark:text-red-300 text-xs font-bold border border-red-200 dark:border-red-900/40"
+          >
+            End time must be within the selected day.
           </div>
         )}
 
         {!isPastTime && !isNextDay && isSameTime && (
-          <div className="mb-3 p-3 bg-red-50 dark:bg-red-900/20 rounded-xl text-red-600 text-[11px] font-black border border-red-100 dark:border-red-900/30">
-            ⚠️ End time must be after start time.
+          <div
+            role="alert"
+            className="mb-3 p-3 bg-red-50 dark:bg-red-900/20 rounded-xl text-red-700 dark:text-red-300 text-xs font-bold border border-red-200 dark:border-red-900/40"
+          >
+            End time must be after start time.
           </div>
         )}
 
         {!isPastTime && !isNextDay && !isSameTime && isOutsideHours && (
-          <div className="mb-3 p-3 bg-red-50 dark:bg-red-900/20 rounded-xl text-red-600 text-[11px] font-black border border-red-100 dark:border-red-900/30">
-            ⚠️ Bookings are only allowed between {openHour.toString().padStart(2, "0")}:00 and {closeHour >= 24 ? "00:00" : `${closeHour.toString().padStart(2, "0")}:00`}.
+          <div
+            role="alert"
+            className="mb-3 p-3 bg-red-50 dark:bg-red-900/20 rounded-xl text-red-700 dark:text-red-300 text-xs font-bold border border-red-200 dark:border-red-900/40"
+          >
+            Bookings are only allowed between{" "}
+            {openHour.toString().padStart(2, "0")}:00 and{" "}
+            {closeHour >= 24
+              ? "00:00"
+              : `${closeHour.toString().padStart(2, "0")}:00`}
+            .
           </div>
         )}
 
         <div className="space-y-4">
-          {selectedSport.toUpperCase() !== "BADMINTON" && (() => {
-            const groundSports = ["Football", "Cricket"].filter(
-              (s) =>
-                !availableSports ||
-                availableSports.includes(s.toUpperCase()),
-            );
-            if (groundSports.length <= 1) return null;
-            return (
-              <div>
-                <label className="block text-[9px] font-bold text-zinc-400 uppercase tracking-widest mb-1.5 px-1">
-                  Sport
-                </label>
-                <div className="flex gap-2 bg-zinc-50 dark:bg-zinc-900 p-1 rounded-xl border border-zinc-100 dark:border-zinc-800">
-                  {groundSports.map((sport) => (
-                    <button
-                      key={sport}
-                      onClick={() => setSelectedSport(sport)}
-                      className={`flex-1 py-2 rounded-lg text-xs font-black uppercase transition-all ${selectedSport === sport ? "bg-white dark:bg-zinc-800 shadow-sm text-lime-500" : "text-zinc-400"}`}
-                    >
-                      {sport}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            );
-          })()}
-
-          {courts.length > 1 && (
+          {sportChoices.length > 1 && (
             <div>
-              <label className="block text-[9px] font-bold text-zinc-400 uppercase tracking-widest mb-1.5 px-1">
-                {selectedSport}
-              </label>
-              <div className="flex gap-1.5 overflow-x-auto no-scrollbar bg-zinc-50 dark:bg-zinc-900 p-1 rounded-xl border border-zinc-100 dark:border-zinc-800">
-                {courts.map((court, idx) => {
-                  const shortLabel =
-                    court.name.match(/(\d+)$/)?.[1] || String(idx + 1);
+              <p className="block text-[11px] font-bold text-zinc-600 dark:text-zinc-300 uppercase tracking-wider mb-1.5 px-1">
+                Sport
+              </p>
+              <div
+                role="group"
+                aria-label="Select sport"
+                className="flex gap-1.5 bg-zinc-100 dark:bg-zinc-900 p-1 rounded-xl border border-zinc-200 dark:border-zinc-800"
+              >
+                {sportChoices.map((sport) => {
+                  const active = selectedSport.toUpperCase() === sport;
+                  const label =
+                    sport.charAt(0) + sport.slice(1).toLowerCase();
                   return (
                     <button
-                      key={court.id}
+                      key={sport}
                       type="button"
-                      title={court.name}
-                      onClick={() => setSelectedCourtId(court.id)}
-                      className={`shrink-0 flex-1 min-w-[40px] py-2 px-3 rounded-lg text-xs font-black transition-all whitespace-nowrap ${
-                        activeCourt?.id === court.id
-                          ? "bg-white dark:bg-zinc-800 shadow-sm text-lime-500"
-                          : "text-zinc-400"
+                      onClick={() => setSelectedSport(label)}
+                      className={`flex-1 min-h-[40px] py-2 rounded-lg text-xs font-black uppercase transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 ${
+                        active
+                          ? "bg-white dark:bg-zinc-800 shadow-sm text-lime-700 dark:text-lime-400"
+                          : "text-zinc-600 dark:text-zinc-300"
                       }`}
                     >
-                      {shortLabel}
+                      {label}
                     </button>
                   );
                 })}
+              </div>
+            </div>
+          )}
+
+          {courts.length > 1 && (
+            <div>
+              <p className="block text-[11px] font-bold text-zinc-600 dark:text-zinc-300 uppercase tracking-wider mb-1.5 px-1">
+                Court / Ground
+              </p>
+              <div
+                role="group"
+                aria-label="Select court or ground"
+                className="flex gap-1.5 overflow-x-auto no-scrollbar bg-zinc-100 dark:bg-zinc-900 p-1 rounded-xl border border-zinc-200 dark:border-zinc-800"
+              >
+                {courts.map((court) => (
+                  <button
+                    key={court.id}
+                    type="button"
+                    onClick={() => setSelectedCourtId(court.id)}
+                    className={`shrink-0 flex-1 min-h-[40px] min-w-[60px] py-2 px-3 rounded-lg text-xs font-black transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 ${
+                      activeCourt?.id === court.id
+                        ? "bg-white dark:bg-zinc-800 shadow-sm text-lime-700 dark:text-lime-400"
+                        : "text-zinc-600 dark:text-zinc-300"
+                    }`}
+                  >
+                    {court.name}
+                  </button>
+                ))}
               </div>
             </div>
           )}
@@ -229,6 +350,8 @@ export default function BookingModal({
               onChange={setNewBookingStart}
               minHour={openHour}
               maxHour={closeHour}
+              isToday={isToday}
+              timezone={timezone}
             />
             <TimeSelect
               label="End Time"
@@ -237,30 +360,30 @@ export default function BookingModal({
               allowMidnight
               minHour={openHour}
               maxHour={closeHour}
+              isToday={isToday}
+              timezone={timezone}
             />
           </div>
 
-          <div className="bg-lime-50 dark:bg-lime-900/10 px-4 py-3.5 rounded-2xl flex justify-between items-center border border-lime-100 dark:border-lime-900/30">
+          <div className="bg-lime-50 dark:bg-lime-900/20 px-4 py-3.5 rounded-2xl flex justify-between items-center border border-lime-200 dark:border-lime-900/40">
             <div>
-              <p className="text-[9px] font-bold text-lime-600 dark:text-lime-400 uppercase tracking-widest">
+              <p className="text-[11px] font-bold text-lime-800 dark:text-lime-300 uppercase tracking-wider">
                 Calculated Price
               </p>
               <p className="text-2xl font-black text-zinc-900 dark:text-white">
-                ₹{" "}
-                {calculateAmount(
-                  newBookingStart,
-                  newBookingEnd,
-                  selectedSport,
-                  activeCourt,
-                )}
+                ₹{pricePreview.totalAmount}
               </p>
             </div>
             <div className="w-10 h-10 bg-white dark:bg-zinc-900 rounded-xl flex items-center justify-center shadow-sm">
-              <Calendar className="w-5 h-5 text-lime-500" />
+              <Calendar
+                className="w-5 h-5 text-lime-700 dark:text-lime-400"
+                aria-hidden="true"
+              />
             </div>
           </div>
 
           <button
+            type="button"
             onClick={handleConfirm}
             disabled={
               loading ||
@@ -268,16 +391,17 @@ export default function BookingModal({
               isPastTime ||
               isNextDay ||
               isSameTime ||
-              isOutsideHours
+              isOutsideHours ||
+              !activeCourt
             }
-            className="w-full bg-[#d9f99d] hover:bg-lime-300 disabled:opacity-50 disabled:grayscale text-black font-black py-3.5 rounded-2xl shadow-lg shadow-lime-400/20 active:scale-95 transition-all text-base flex items-center justify-center gap-2"
+            className="w-full min-h-[52px] bg-[#d9f99d] hover:bg-lime-300 disabled:opacity-50 disabled:grayscale text-zinc-950 font-black py-3.5 rounded-2xl shadow-lg shadow-lime-400/20 active:scale-95 transition-all text-base flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-700"
           >
             {loading ? (
               <Loader2 className="w-6 h-6 animate-spin" />
             ) : isAdmin ? (
-              "Book Now"
+              "Confirm Walk-in Booking"
             ) : (
-              `Pay ₹${reservationFee} to Book`
+              `Pay ₹${pricePreview.reservationFee} Advance to Book`
             )}
           </button>
         </div>

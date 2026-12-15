@@ -4,11 +4,22 @@ import { useEffect } from "react";
 import Script from "next/script";
 import { useAuth } from "@/contexts/AuthContext";
 
+interface HelpDeckWindow extends Window {
+  HELPDECK_SETTINGS?: Record<string, unknown>;
+  HELPDECK_USER?: Record<string, unknown>;
+  $HelpDeck?: {
+    setUser?: (user: Record<string, unknown> | null) => void;
+  };
+}
+
+/**
+ * Synchronizes authenticated user metadata with the optional HelpDeck support widget.
+ */
 export function HelpDeckWidget() {
   const { user, userData, isAdmin, isSuperAdmin } = useAuth();
 
   useEffect(() => {
-    const win = window as any;
+    const win = window as unknown as HelpDeckWindow;
     if (!win.HELPDECK_SETTINGS) {
       win.HELPDECK_SETTINGS = {
         draggable: false,

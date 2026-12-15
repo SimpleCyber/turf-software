@@ -1,216 +1,134 @@
-import {
-  collection,
-  doc,
-  getDocs,
-  onSnapshot,
-  orderBy,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  deleteDoc,
-  where,
-  writeBatch,
-} from "firebase/firestore";
-import { db } from "@/lib/firebase";
-import { Court, SportType } from "@/types/firebase";
+import { apiDelete, apiGet, apiPatch, apiPost } from "@/services/apiClient";
+import type {
+  Court,
+  CourtType,
+  PublicCourtProjection,
+  SportType,
+  TurfPricingDefaults,
+} from "@/types/firebase";
 
-const COURTS_COLLECTION = "courts";
-
-export async function getAllCourts(): Promise<Court[]> {
-  const q = query(
-    collection(db, COURTS_COLLECTION),
-    orderBy("displayOrder", "asc"),
-  );
-  const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Court);
-}
-
-export function subscribeToCourts(
-  onUpdate: (courts: Court[]) => void,
-): () => void {
-  const q = query(
-    collection(db, COURTS_COLLECTION),
-    orderBy("displayOrder", "asc"),
-  );
-  return onSnapshot(q, (snap) => {
-    const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Court);
-    onUpdate(list);
-  });
+export interface SerializedCourt {
+  id: string;
+  turfId: string;
+  name: string;
+  type: CourtType;
+  allowedSports: SportType[];
+  isActive: boolean;
+  pricePerHour: number;
+  sportPrices?: Partial<Record<SportType, number>>;
+  conflictingCourtIds?: string[];
+  displayOrder: number;
+  createdAt: number;
+  updatedAt: number;
 }
 
 export interface CreateCourtInput {
   name: string;
+  type: CourtType;
   allowedSports: SportType[];
+  isActive?: boolean;
   pricePerHour: number;
   sportPrices?: Partial<Record<SportType, number>>;
   conflictingCourtIds?: string[];
   displayOrder?: number;
 }
 
-export async function createCourt(input: CreateCourtInput): Promise<string> {
-  const ref = doc(collection(db, COURTS_COLLECTION));
-  const type = input.allowedSports.includes("BADMINTON") &&
-    input.allowedSports.length === 1
-    ? "BADMINTON"
-    : "GROUND";
+export type UpdateCourtInput = Partial<CreateCourtInput>;
 
-  await setDoc(ref, {
-    name: input.name.trim(),
-    type,
-    allowedSports: input.allowedSports,
-    pricePerHour: input.pricePerHour,
-    sportPrices: input.sportPrices || {},
-    conflictingCourtIds: input.conflictingCourtIds || [],
-    displayOrder: input.displayOrder ?? Date.now(),
-    isActive: true,
-    createdAt: serverTimestamp(),
-  });
-
-  // Maintain symmetric conflict links so booking either court blocks the other
-  if (input.conflictingCourtIds && input.conflictingCourtIds.length > 0) {
-    await syncSymmetricConflicts(ref.id, input.conflictingCourtIds, []);
-  }
-
-  return ref.id;
+/**
+ * Fetches all courts configured for `turfId` (requires active turf membership).
+ */
+export async function getAdminCourts(
+  turfId: string,
+): Promise<SerializedCourt[]> {
+  const data = await apiGet<{ courts: SerializedCourt[] }>(
+    `/api/turfs/${encodeURIComponent(turfId)}/courts`,
+    { requireAuth: true },
+  );
+  return data.courts ?? [];
 }
 
 /**
- * Batch-creates N numbered courts for a sport (e.g. "Court 1".."Court 4").
+ * Creates a new court inside `turfs/{turfId}/courts` (`canManageCourts`).
  */
-export async function createMultipleCourts(
-  baseName: string,
-  count: number,
-  allowedSports: SportType[],
-  pricePerHour: number,
-  startingIndex: number,
-  sportPrices?: Partial<Record<SportType, number>>,
-): Promise<void> {
-  const batch = writeBatch(db);
-  const type =
-    allowedSports.includes("BADMINTON") && allowedSports.length === 1
-      ? "BADMINTON"
-      : "GROUND";
-
-  for (let i = 0; i < count; i++) {
-    const ref = doc(collection(db, COURTS_COLLECTION));
-    const num = startingIndex + i;
-    batch.set(ref, {
-      name: count === 1 ? baseName.trim() : `${baseName.trim()} ${num}`,
-      type,
-      allowedSports,
-      pricePerHour,
-      sportPrices: sportPrices || {},
-      conflictingCourtIds: [],
-      displayOrder: Date.now() + i,
-      isActive: true,
-      createdAt: serverTimestamp(),
-    });
-  }
-  await batch.commit();
-}
-
-export async function updateCourt(
-  courtId: string,
-  updates: Partial<Omit<Court, "id" | "createdAt">>,
-  previousConflicts: string[] = [],
-): Promise<void> {
-  const ref = doc(db, COURTS_COLLECTION, courtId);
-  await updateDoc(ref, updates);
-
-  if (updates.conflictingCourtIds !== undefined) {
-    await syncSymmetricConflicts(
-      courtId,
-      updates.conflictingCourtIds,
-      previousConflicts,
-    );
-  }
-}
-
-export async function getActiveTodayBookingsCount(
-  courtId: string,
-): Promise<number> {
-  const now = new Date();
-  const todayISO = `${now.getFullYear()}-${(now.getMonth() + 1).toString().padStart(2, "0")}-${now.getDate().toString().padStart(2, "0")}`;
-
-  const q = query(
-    collection(db, "bookings"),
-    where("courtId", "==", courtId),
-    where("date", "==", todayISO),
-    where("status", "in", [
-      "HOLDING",
-      "PAYMENT_SUBMITTED",
-      "CONFIRMED",
-      "IN_PROGRESS",
-    ]),
+export async function createCourt(
+  turfId: string,
+  input: CreateCourtInput,
+): Promise<SerializedCourt> {
+  const data = await apiPost<{ court: SerializedCourt }>(
+    `/api/turfs/${encodeURIComponent(turfId)}/courts`,
+    input,
+    { requireAuth: true },
   );
-
-  const snap = await getDocs(q);
-  return snap.size;
+  return data.court;
 }
 
+/**
+ * Updates a court inside `turfs/{turfId}/courts/{courtId}` (`canManageCourts`).
+ * Symmetric conflict updates are handled atomically on the server.
+ */
+export async function updateCourt(
+  turfId: string,
+  courtId: string,
+  patch: UpdateCourtInput,
+): Promise<SerializedCourt> {
+  const data = await apiPatch<{ court: SerializedCourt }>(
+    `/api/turfs/${encodeURIComponent(turfId)}/courts/${encodeURIComponent(courtId)}`,
+    patch,
+    { requireAuth: true },
+  );
+  return data.court;
+}
+
+/**
+ * Deletes a court inside `turfs/{turfId}/courts/{courtId}` (`canManageCourts`).
+ */
 export async function deleteCourt(
+  turfId: string,
   courtId: string,
-  previousConflicts: string[] = [],
-): Promise<void> {
-  if (previousConflicts.length > 0) {
-    await syncSymmetricConflicts(courtId, [], previousConflicts);
-  }
-  await deleteDoc(doc(db, COURTS_COLLECTION, courtId));
+): Promise<{ deleted: true; courtId: string }> {
+  return apiDelete<{ deleted: true; courtId: string }>(
+    `/api/turfs/${encodeURIComponent(turfId)}/courts/${encodeURIComponent(courtId)}`,
+    undefined,
+    { requireAuth: true },
+  );
 }
 
-async function syncSymmetricConflicts(
-  courtId: string,
-  newConflicts: string[],
-  oldConflicts: string[],
-): Promise<void> {
-  const allCourtsSnap = await getDocs(collection(db, COURTS_COLLECTION));
-  const courtMap = new Map<string, string[]>();
-  allCourtsSnap.forEach((d) => {
-    const data = d.data() as Court;
-    courtMap.set(d.id, data.conflictingCourtIds || []);
-  });
-
-  const added = newConflicts.filter((id) => !oldConflicts.includes(id));
-  const removed = oldConflicts.filter((id) => !newConflicts.includes(id));
-
-  const batch = writeBatch(db);
-  for (const targetId of added) {
-    if (targetId === courtId || !courtMap.has(targetId)) continue;
-    const existing = courtMap.get(targetId) || [];
-    if (!existing.includes(courtId)) {
-      batch.update(doc(db, COURTS_COLLECTION, targetId), {
-        conflictingCourtIds: [...existing, courtId],
-      });
-    }
-  }
-  for (const targetId of removed) {
-    if (!courtMap.has(targetId)) continue;
-    const existing = courtMap.get(targetId) || [];
-    batch.update(doc(db, COURTS_COLLECTION, targetId), {
-      conflictingCourtIds: existing.filter((id) => id !== courtId),
-    });
-  }
-  await batch.commit();
-}
-
-export function getCourtsForSport(courts: Court[], sport: string): Court[] {
+/**
+ * Filters active courts that permit a selected sport.
+ */
+export function getCourtsForSport<
+  T extends Pick<
+    Court | PublicCourtProjection | SerializedCourt,
+    "isActive" | "allowedSports"
+  >,
+>(courts: T[], sport: string): T[] {
   const sportUpper = sport.toUpperCase() as SportType;
   return courts.filter(
-    (c) => c.isActive && c.allowedSports?.includes(sportUpper),
+    (court) => court.isActive && court.allowedSports?.includes(sportUpper),
   );
 }
 
+/**
+ * Resolves the display hourly rate for a court & sport with turf pricing fallback.
+ */
 export function getCourtHourlyRate(
-  court: Court | undefined,
+  court:
+    | Pick<
+        Court | PublicCourtProjection | SerializedCourt,
+        "pricePerHour" | "sportPrices"
+      >
+    | undefined
+    | null,
   sport: string,
-  fallbackRates: { cricket: number; football: number; badminton: number },
+  fallbackRates: TurfPricingDefaults,
 ): number {
   const sportUpper = sport.toUpperCase() as SportType;
-  if (court?.sportPrices?.[sportUpper]) {
-    return court.sportPrices[sportUpper]!;
+  const sportRate = court?.sportPrices?.[sportUpper];
+  if (typeof sportRate === "number" && sportRate > 0) {
+    return sportRate;
   }
-  if (court?.pricePerHour) {
+  if (typeof court?.pricePerHour === "number" && court.pricePerHour > 0) {
     return court.pricePerHour;
   }
   if (sportUpper === "BADMINTON") return fallbackRates.badminton;

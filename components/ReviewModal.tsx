@@ -1,14 +1,23 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { X, Check, AlertCircle, Loader2, Phone, MessageCircle, Maximize2 } from "lucide-react";
-import { Booking } from "@/app/types";
+import {
+  X,
+  Check,
+  AlertCircle,
+  Loader2,
+  Phone,
+  MessageCircle,
+  Maximize2,
+  ShieldAlert,
+} from "lucide-react";
+import type { Booking } from "@/app/types";
+import type { HookCourt } from "@/hooks/useCourts";
 import LazyImage from "./LazyImage";
 import {
-  getPaymentForBooking,
-  approveBooking,
-  rejectBooking,
-  markRemainingPaymentCollected,
+  getBookingPaymentProof,
+  updateBookingAction,
+  type BookingPaymentProof,
 } from "@/services/adminService";
 import { useAuth } from "@/contexts/AuthContext";
 import {
@@ -16,46 +25,67 @@ import {
   generateWhatsAppLink,
   getUserNotificationMessage,
 } from "@/lib/whatsappUtils";
-import { getGlobalSettings } from "@/services/settingsService";
-import { useCourts } from "@/hooks/useCourts";
 import { getCourtsForSport } from "@/services/courtService";
 
 type ReviewModalProps = {
   booking: Booking;
+  turfId?: string;
+  turfName?: string;
   adminPhone?: string;
+  courts?: HookCourt[];
+  isAdmin?: boolean;
+  canViewPayments?: boolean;
+  canManageBookings?: boolean;
   onClose: () => void;
   onUpdate: () => void;
 };
 
+/**
+ * Multi-tenant booking review and payment verification modal.
+ * - Enforces `canViewPayments` before requesting `/api/turfs/[turfId]/bookings/[id]/payment`.
+ * - When `isAdmin && canManageBookings && !canViewPayments`, hides proof UI behind an accessible notice
+ *   while keeping operational status actions (`Approve`, `Reject`, `Mark Remaining Paid`) available.
+ */
 export default function ReviewModal({
   booking,
-  adminPhone: adminPhoneProp,
+  turfId,
+  turfName,
+  adminPhone = "",
+  courts = [],
+  isAdmin = false,
+  canViewPayments = false,
+  canManageBookings = false,
   onClose,
   onUpdate,
 }: ReviewModalProps) {
-  const { user, isAdmin } = useAuth();
-  const { courts } = useCourts();
-  const [payment, setPayment] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const { user } = useAuth();
+  const [payment, setPayment] = useState<BookingPaymentProof | null>(null);
+  const [loading, setLoading] = useState(
+    Boolean(isAdmin && canViewPayments && (turfId || booking.turfId)),
+  );
   const [processing, setProcessing] = useState(false);
   const [rejectionReason, setRejectionReason] = useState("");
   const [showRejectionInput, setShowRejectionInput] = useState(false);
   const [error, setError] = useState("");
-  const [adminPhone, setAdminPhone] = useState(adminPhoneProp || "");
   const [isImagePreviewOpen, setIsImagePreviewOpen] = useState(false);
 
-  const isPending = booking.status === "PAYMENT_SUBMITTED";
+  const resolvedTurfId = turfId || booking.turfId || "";
+  const resolvedTurfName = turfName || booking.turfName || "Turf";
+  const isPending =
+    booking.status === "PAYMENT_SUBMITTED" || booking.status === "HOLDING";
   const isConfirmed = booking.status === "CONFIRMED";
   const isCancelled = booking.status === "CANCELLED";
-  const canReview = isAdmin && isPending;
 
-  const totalAmount = Number(booking.totalAmount || booking.amount || 0);
-  const advancePaid = Number(booking.reservationFee || 0);
+  const canReview = isAdmin && canManageBookings && isPending;
+  const canMarkCollected =
+    isAdmin && canManageBookings && isConfirmed && !booking.isRemainingPaid;
+
+  const totalAmount = Number(booking.totalAmount ?? booking.amount ?? 0);
+  const advancePaid = Number(booking.reservationFee ?? 0);
   const remainingAmount =
     booking.remainingAmount !== undefined
       ? Number(booking.remainingAmount)
       : Math.max(0, totalAmount - advancePaid);
-  const canMarkCollected = isAdmin && isConfirmed && !booking.isRemainingPaid;
 
   const durationHours = Math.max(0, booking.endTime - booking.startTime);
   const durationLabel =
@@ -74,175 +104,265 @@ export default function ReviewModal({
       })
     : "—";
 
-  const sportCourts = getCourtsForSport(courts, booking.sport || "");
+  const sportCourts = getCourtsForSport(courts, String(booking.sport || ""));
   const courtIdx = sportCourts.findIndex((c) => c.id === booking.courtId);
   const matchedCourt =
     courtIdx >= 0
       ? sportCourts[courtIdx]
       : courts.find((c) => c.id === booking.courtId);
   const courtLabel =
-    courtIdx >= 0
-      ? `Court ${courtIdx + 1}`
-      : booking.court
-        ? `Court ${booking.court}`
-        : matchedCourt?.name || "Court 1";
+    matchedCourt?.name ||
+    (courtIdx >= 0 ? `Court ${courtIdx + 1}` : booking.courtId || "Court");
 
   useEffect(() => {
-    getPaymentForBooking(String(booking.id)).then((data) => {
-      setPayment(data);
-      setLoading(false);
-    });
-    if (!isAdmin && !adminPhoneProp) {
-      getGlobalSettings().then((s) => {
-        if (s.adminPhone) setAdminPhone(s.adminPhone);
-      });
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (isImagePreviewOpen) {
+          setIsImagePreviewOpen(false);
+        } else {
+          onClose();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isImagePreviewOpen, onClose]);
+
+  useEffect(() => {
+    // Strictly skip payment proof fetch if sub-admin lacks `canViewPayments`.
+    if (!isAdmin || !canViewPayments || !resolvedTurfId) {
+      return;
     }
-  }, [booking.id, isAdmin, adminPhoneProp]);
+
+    let cancelled = false;
+    Promise.resolve()
+      .then(() => {
+        if (cancelled) return null;
+        setLoading(true);
+        return getBookingPaymentProof(resolvedTurfId, String(booking.id));
+      })
+      .then((data) => {
+        if (!cancelled && data) {
+          setPayment(data);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Failed to load payment proof.",
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [booking.id, resolvedTurfId, isAdmin, canViewPayments]);
+
+  const screenshotUrl = isAdmin
+    ? canViewPayments
+      ? payment?.paymentScreenshotUrl || booking.paymentScreenshotUrl || null
+      : null
+    : booking.paymentScreenshotUrl || null;
+
+  const displayedRejectionReason =
+    payment?.rejectionReason || booking.rejectionReason || "";
 
   const handleApprove = async () => {
-    if (!user || !isAdmin) return;
+    if (!user || !canReview || !resolvedTurfId) return;
     setProcessing(true);
-    const { success, error } = await approveBooking(
-      String(booking.id),
-      user.uid,
-    );
-    if (success) {
+    setError("");
+    try {
+      await updateBookingAction(resolvedTurfId, String(booking.id), {
+        action: "APPROVE",
+      });
       if (booking.userPhone) {
-        const message = getUserNotificationMessage(booking, true);
+        const message = getUserNotificationMessage(booking, true, {
+          turfName: resolvedTurfName,
+          courtName: courtLabel,
+        });
         const link = generateWhatsAppLink(booking.userPhone, message);
-        window.location.href = link;
+        window.open(link, "_blank", "noopener,noreferrer");
       }
       onUpdate();
       onClose();
-    } else {
-      setError(error || "Failed to approve booking");
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to approve booking",
+      );
       setProcessing(false);
     }
   };
 
   const handleReject = async () => {
-    if (!user || !isAdmin || !rejectionReason) return;
+    if (!user || !canReview || !resolvedTurfId || !rejectionReason.trim()) {
+      return;
+    }
     setProcessing(true);
-    const { success, error } = await rejectBooking(
-      String(booking.id),
-      user.uid,
-      rejectionReason,
-    );
-    if (success) {
+    setError("");
+    try {
+      await updateBookingAction(resolvedTurfId, String(booking.id), {
+        action: "REJECT",
+        rejectionReason: rejectionReason.trim(),
+      });
       if (booking.userPhone) {
-        const message = getUserNotificationMessage(booking, false);
+        const message = getUserNotificationMessage(booking, false, {
+          turfName: resolvedTurfName,
+          courtName: courtLabel,
+        });
         const link = generateWhatsAppLink(booking.userPhone, message);
-        window.location.href = link;
+        window.open(link, "_blank", "noopener,noreferrer");
       }
       onUpdate();
       onClose();
-    } else {
-      setError(error || "Failed to reject booking");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to reject booking");
       setProcessing(false);
     }
   };
 
   const handleMarkCollected = async () => {
-    if (!user || !isAdmin) return;
+    if (!user || !canMarkCollected || !resolvedTurfId) return;
     setProcessing(true);
     setError("");
-    const { success, error } = await markRemainingPaymentCollected(
-      String(booking.id),
-      user.uid,
-    );
-    if (success) {
+    try {
+      await updateBookingAction(resolvedTurfId, String(booking.id), {
+        action: "MARK_REMAINING_PAID",
+      });
       onUpdate();
       onClose();
-    } else {
-      setError(error || "Failed to mark payment as collected");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to mark remaining payment as collected",
+      );
       setProcessing(false);
     }
   };
 
+  const contactLabel = isAdmin ? "Customer Contact" : "Turf Contact";
+  const contactPhone = isAdmin ? booking.userPhone : adminPhone;
+
   return (
-    <div className="fixed inset-0 bg-black/70 backdrop-blur-md z-[120] flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="bg-white dark:bg-zinc-950 w-full max-w-sm rounded-t-[28px] sm:rounded-[28px] p-5 sm:p-6 shadow-2xl relative animate-in slide-in-from-bottom duration-300 max-h-[90vh] overflow-y-auto no-scrollbar">
+    <div
+      className="fixed inset-0 bg-black/70 backdrop-blur-md z-[120] flex items-end sm:items-center justify-center p-0 sm:p-4"
+      role="presentation"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="review-modal-title"
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white dark:bg-zinc-950 w-full max-w-sm rounded-t-[28px] sm:rounded-[28px] p-5 sm:p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto no-scrollbar border border-zinc-200 dark:border-zinc-800"
+      >
         <div className="w-10 h-1 bg-zinc-200 dark:bg-zinc-800 rounded-full mx-auto mb-3 sm:hidden" />
 
         <div className="flex justify-between items-center mb-4">
-          <div>
-            <h3 className="text-xl font-black text-zinc-900 dark:text-white leading-tight">
+          <div className="min-w-0">
+            <h2
+              id="review-modal-title"
+              className="text-xl font-black text-zinc-900 dark:text-white leading-tight"
+            >
               Booking Details
-            </h3>
-            <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">
-              {booking.userName}
+            </h2>
+            <p className="text-xs font-bold text-zinc-600 dark:text-zinc-300 uppercase tracking-wider truncate mt-0.5">
+              {booking.userName || resolvedTurfName}
             </p>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-2 bg-zinc-100 dark:bg-zinc-800 rounded-full hover:rotate-90 transition-transform"
+            aria-label="Close booking details modal"
+            className="min-h-[44px] min-w-[44px] bg-zinc-100 dark:bg-zinc-800 rounded-full flex items-center justify-center hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
           >
-            <X className="w-4 h-4 text-zinc-500" />
+            <X className="w-4 h-4 text-zinc-700 dark:text-zinc-200" />
           </button>
         </div>
 
         {error && (
-          <div className="mb-3 p-3 bg-red-50 dark:bg-red-900/10 border border-red-100 dark:border-red-900/20 rounded-xl flex items-center gap-2.5">
-            <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
-            <p className="text-xs font-bold text-red-600 dark:text-red-400">
+          <div
+            role="alert"
+            className="mb-3 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/40 rounded-xl flex items-center gap-2.5"
+          >
+            <AlertCircle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
+            <p className="text-xs font-bold text-red-700 dark:text-red-300">
               {error}
             </p>
           </div>
         )}
 
         <div className="space-y-3.5">
-          {/* Status Banner */}
           {isConfirmed && (
-            <div className="p-3 bg-lime-50 dark:bg-lime-900/10 border border-lime-100 dark:border-lime-900/20 rounded-xl flex items-center gap-2.5">
-              <Check className="w-4 h-4 text-lime-500" />
-              <p className="text-xs font-black uppercase text-lime-600 dark:text-lime-400 tracking-wider">
+            <div className="p-3 bg-lime-50 dark:bg-lime-900/20 border border-lime-200 dark:border-lime-900/40 rounded-xl flex items-center gap-2.5">
+              <Check className="w-4 h-4 text-lime-700 dark:text-lime-400" />
+              <p className="text-xs font-black uppercase text-lime-800 dark:text-lime-300 tracking-wider">
                 Booking Confirmed
               </p>
             </div>
           )}
+
           {isCancelled && (
-            <div className="p-3 bg-red-50 dark:bg-red-900/10 border border-red-100 dark:border-red-900/20 rounded-xl">
+            <div className="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/40 rounded-xl">
               <div className="flex items-center gap-2.5 mb-1">
-                <AlertCircle className="w-4 h-4 text-red-500" />
-                <p className="text-xs font-black uppercase text-red-600 dark:text-red-400 tracking-wider">
-                  Booking Rejected
+                <AlertCircle className="w-4 h-4 text-red-600 dark:text-red-400" />
+                <p className="text-xs font-black uppercase text-red-700 dark:text-red-300 tracking-wider">
+                  Booking Cancelled / Rejected
                 </p>
               </div>
-              {payment?.rejectionReason && (
-                <p className="text-xs font-medium text-red-700 dark:text-red-300 ml-6 italic">
-                  &quot;{payment.rejectionReason}&quot;
+              {displayedRejectionReason && (
+                <p className="text-xs font-medium text-red-800 dark:text-red-200 ml-6 italic">
+                  &quot;{displayedRejectionReason}&quot;
                 </p>
               )}
             </div>
           )}
 
-          <div className="bg-zinc-50 dark:bg-zinc-900/50 p-3.5 rounded-2xl space-y-2 border border-zinc-100 dark:border-zinc-800">
-            <div className="flex justify-between">
-              <span className="text-[10px] font-bold text-zinc-400 uppercase">
+          <div className="bg-zinc-50 dark:bg-zinc-900/60 p-3.5 rounded-2xl space-y-2 border border-zinc-200 dark:border-zinc-800">
+            {booking.turfName && (
+              <div className="flex justify-between gap-2">
+                <span className="text-xs font-bold text-zinc-600 dark:text-zinc-300 uppercase">
+                  Venue
+                </span>
+                <span className="text-xs font-black text-zinc-900 dark:text-white text-right">
+                  {booking.turfName}
+                </span>
+              </div>
+            )}
+            <div className="flex justify-between gap-2">
+              <span className="text-xs font-bold text-zinc-600 dark:text-zinc-300 uppercase">
                 Sport & Court
               </span>
-              <span className="text-xs font-black text-zinc-900 dark:text-white">
+              <span className="text-xs font-black text-zinc-900 dark:text-white text-right">
                 {booking.sport} • {courtLabel}
               </span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-[10px] font-bold text-zinc-400 uppercase">
+            <div className="flex justify-between gap-2">
+              <span className="text-xs font-bold text-zinc-600 dark:text-zinc-300 uppercase">
                 Date
               </span>
               <span className="text-xs font-black text-zinc-900 dark:text-white">
                 {formattedDate}
               </span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-[10px] font-bold text-zinc-400 uppercase">
+            <div className="flex justify-between gap-2">
+              <span className="text-xs font-bold text-zinc-600 dark:text-zinc-300 uppercase">
                 Time ({durationLabel})
               </span>
               <span className="text-xs font-black text-zinc-900 dark:text-white">
                 {formatTime(booking.startTime)} – {formatTime(booking.endTime)}
               </span>
             </div>
-            <div className="flex justify-between pt-1.5 border-t border-zinc-200/60 dark:border-zinc-800">
-              <span className="text-[10px] font-bold text-zinc-400 uppercase">
+            <div className="flex justify-between pt-1.5 border-t border-zinc-200 dark:border-zinc-800">
+              <span className="text-xs font-bold text-zinc-600 dark:text-zinc-300 uppercase">
                 Total Amount
               </span>
               <span className="text-xs font-black text-zinc-900 dark:text-white">
@@ -250,23 +370,23 @@ export default function ReviewModal({
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-[10px] font-bold text-zinc-400 uppercase">
-                Advance Paid
+              <span className="text-xs font-bold text-zinc-600 dark:text-zinc-300 uppercase">
+                Advance
               </span>
-              <span className="text-xs font-black text-lime-600 dark:text-lime-400">
+              <span className="text-xs font-black text-lime-700 dark:text-lime-400">
                 ₹{advancePaid}
               </span>
             </div>
-            <div className="flex justify-between items-center pt-1.5 border-t border-zinc-200/60 dark:border-zinc-800">
-              <span className="text-[10px] font-bold text-zinc-400 uppercase">
+            <div className="flex justify-between items-center pt-1.5 border-t border-zinc-200 dark:border-zinc-800">
+              <span className="text-xs font-bold text-zinc-600 dark:text-zinc-300 uppercase">
                 Remaining
               </span>
               <div className="flex items-center gap-2">
                 <span
-                  className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full ${
+                  className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
                     booking.isRemainingPaid
-                      ? "bg-lime-100 dark:bg-lime-900/30 text-lime-700 dark:text-lime-400"
-                      : "bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400"
+                      ? "bg-lime-100 dark:bg-lime-900/30 text-lime-800 dark:text-lime-300"
+                      : "bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300"
                   }`}
                 >
                   {booking.isRemainingPaid ? "Collected" : "Pending"}
@@ -278,89 +398,97 @@ export default function ReviewModal({
             </div>
           </div>
 
-          {/* Contact Details (User phone for Admin, Admin phone for User) */}
-          {(() => {
-            const contactLabel = isAdmin ? "User Contact" : "Admin Contact";
-            const contactPhone = isAdmin ? booking.userPhone : adminPhone;
-            if (!contactPhone) return null;
-            return (
-              <div className="bg-zinc-50 dark:bg-zinc-900/50 px-3.5 py-2.5 rounded-2xl border border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <span className="text-[9px] font-bold text-zinc-400 uppercase block">
-                    {contactLabel}
-                  </span>
-                  <span className="text-xs font-mono font-black text-zinc-900 dark:text-white truncate block">
-                    {contactPhone}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <a
-                    href={`tel:${contactPhone}`}
-                    title="Call"
-                    className="p-2 bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 rounded-xl border border-blue-100 dark:border-blue-900/30 active:scale-95 transition-all"
-                  >
-                    <Phone className="w-4 h-4" />
-                  </a>
-                  <a
-                    href={generateWhatsAppLink(contactPhone, "")}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title="WhatsApp"
-                    className="p-2 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 rounded-xl border border-emerald-100 dark:border-emerald-900/30 active:scale-95 transition-all"
-                  >
-                    <MessageCircle className="w-4 h-4" />
-                  </a>
-                </div>
-              </div>
-            );
-          })()}
-
-          <div
-            onClick={() => payment?.screenshotUrl && setIsImagePreviewOpen(true)}
-            className={`relative h-56 bg-zinc-100 dark:bg-zinc-800 rounded-2xl overflow-hidden shadow-inner ${
-              payment?.screenshotUrl ? "cursor-pointer group" : ""
-            }`}
-          >
-            {loading ? (
-              <div className="absolute inset-0 flex items-center justify-center">
-                <Loader2 className="w-7 h-7 text-lime-500 animate-spin" />
-              </div>
-            ) : payment?.screenshotUrl ? (
-              <>
-                <LazyImage
-                  src={payment.screenshotUrl}
-                  alt="Payment Proof"
-                  className="w-full h-full object-contain"
-                />
-                <span className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-full bg-black/70 text-white text-[10px] font-bold flex items-center gap-1 opacity-90 group-hover:opacity-100 transition-opacity">
-                  <Maximize2 className="w-3 h-3" />
-                  Tap to view
+          {contactPhone && (
+            <div className="bg-zinc-50 dark:bg-zinc-900/60 px-3.5 py-2.5 rounded-2xl border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <span className="text-[10px] font-bold text-zinc-600 dark:text-zinc-300 uppercase block">
+                  {contactLabel}
                 </span>
-              </>
-            ) : (
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-zinc-400">
-                <AlertCircle className="w-8 h-8 mb-1.5 opacity-20" />
-                <p className="text-[11px] font-bold uppercase tracking-widest">
-                  No proof uploaded
-                </p>
+                <span className="text-xs font-mono font-black text-zinc-900 dark:text-white truncate block">
+                  {contactPhone}
+                </span>
               </div>
-            )}
-          </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <a
+                  href={`tel:${contactPhone}`}
+                  aria-label={`Call ${contactPhone}`}
+                  className="min-h-[44px] min-w-[44px] bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-300 rounded-xl border border-blue-200 dark:border-blue-900/40 flex items-center justify-center active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                >
+                  <Phone className="w-4 h-4" />
+                </a>
+                <a
+                  href={generateWhatsAppLink(contactPhone, "")}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Message ${contactPhone} on WhatsApp`}
+                  className="min-h-[44px] min-w-[44px] bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-300 rounded-xl border border-emerald-200 dark:border-emerald-900/40 flex items-center justify-center active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                </a>
+              </div>
+            </div>
+          )}
+
+          {/* Payment Proof Section (gated by canViewPayments for admin/sub-admin) */}
+          {isAdmin && !canViewPayments ? (
+            <div
+              role="note"
+              className="p-4 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl flex items-center gap-3 text-zinc-700 dark:text-zinc-300"
+            >
+              <ShieldAlert className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
+              <p className="text-xs font-bold">
+                Payment proof requires &apos;View Payments&apos; permission.
+              </p>
+            </div>
+          ) : loading ? (
+            <div
+              aria-busy="true"
+              className="h-48 bg-zinc-100 dark:bg-zinc-800 rounded-2xl flex items-center justify-center"
+            >
+              <Loader2 className="w-7 h-7 text-lime-600 animate-spin" />
+            </div>
+          ) : screenshotUrl ? (
+            <button
+              type="button"
+              onClick={() => setIsImagePreviewOpen(true)}
+              aria-label="Open payment proof screenshot in full view"
+              className="relative w-full h-52 bg-zinc-100 dark:bg-zinc-800 rounded-2xl overflow-hidden shadow-inner group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
+            >
+              <LazyImage
+                src={screenshotUrl}
+                alt="Payment proof screenshot"
+                className="w-full h-full object-contain"
+              />
+              <span className="absolute bottom-2.5 right-2.5 px-3 py-1 rounded-full bg-black/80 text-white text-xs font-bold flex items-center gap-1.5">
+                <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
+                View full image
+              </span>
+            </button>
+          ) : (
+            <div className="h-32 bg-zinc-100 dark:bg-zinc-900 rounded-2xl flex flex-col items-center justify-center text-zinc-600 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-800">
+              <AlertCircle className="w-6 h-6 mb-1 opacity-60" aria-hidden="true" />
+              <p className="text-xs font-bold uppercase tracking-wider">
+                No payment proof uploaded
+              </p>
+            </div>
+          )}
 
           {canReview ? (
             !showRejectionInput ? (
               <div className="flex gap-3">
                 <button
+                  type="button"
                   onClick={() => setShowRejectionInput(true)}
                   disabled={processing}
-                  className="flex-1 py-3.5 bg-zinc-100 dark:bg-zinc-800 rounded-2xl text-xs font-black uppercase text-red-500 active:scale-95 transition-all"
+                  className="flex-1 min-h-[48px] py-3 bg-zinc-100 dark:bg-zinc-800 rounded-2xl text-xs font-black uppercase text-red-700 dark:text-red-300 active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
                 >
                   Reject
                 </button>
                 <button
+                  type="button"
                   onClick={handleApprove}
                   disabled={processing || loading}
-                  className="flex-[2] py-3.5 bg-[#d9f99d] rounded-2xl text-xs font-black uppercase text-black flex items-center justify-center gap-2 shadow-lg shadow-lime-400/20 active:scale-95 transition-all"
+                  className="flex-[2] min-h-[48px] py-3 bg-[#d9f99d] hover:bg-lime-300 rounded-2xl text-xs font-black uppercase text-zinc-950 flex items-center justify-center gap-2 shadow-lg shadow-lime-400/20 active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-700 disabled:opacity-50"
                 >
                   {processing ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -371,24 +499,35 @@ export default function ReviewModal({
                 </button>
               </div>
             ) : (
-              <div className="space-y-3 animate-in slide-in-from-bottom-2 duration-300">
-                <textarea
-                  placeholder="Reason for rejection..."
-                  value={rejectionReason}
-                  onChange={(e) => setRejectionReason(e.target.value)}
-                  className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-2xl p-3.5 text-sm font-medium outline-none focus:ring-2 focus:ring-red-400 transition-all min-h-[88px]"
-                />
+              <div className="space-y-3">
+                <div>
+                  <label
+                    htmlFor="rejection-reason-input"
+                    className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5"
+                  >
+                    Reason for rejection
+                  </label>
+                  <textarea
+                    id="rejection-reason-input"
+                    placeholder="Enter reason for rejection..."
+                    value={rejectionReason}
+                    onChange={(e) => setRejectionReason(e.target.value)}
+                    className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-2xl p-3.5 text-sm font-medium outline-none focus:ring-2 focus:ring-red-500 min-h-[88px] text-zinc-900 dark:text-white"
+                  />
+                </div>
                 <div className="flex gap-3">
                   <button
+                    type="button"
                     onClick={() => setShowRejectionInput(false)}
-                    className="flex-1 py-3.5 bg-zinc-100 dark:bg-zinc-800 rounded-2xl text-xs font-black uppercase text-zinc-500"
+                    className="flex-1 min-h-[44px] py-3 bg-zinc-100 dark:bg-zinc-800 rounded-2xl text-xs font-black uppercase text-zinc-700 dark:text-zinc-200"
                   >
                     Cancel
                   </button>
                   <button
+                    type="button"
                     onClick={handleReject}
-                    disabled={!rejectionReason || processing}
-                    className="flex-[2] py-3.5 bg-red-500 rounded-2xl text-xs font-black uppercase text-white shadow-lg shadow-red-500/20 active:scale-95 transition-all disabled:opacity-50"
+                    disabled={!rejectionReason.trim() || processing}
+                    className="flex-[2] min-h-[44px] py-3 bg-red-600 hover:bg-red-700 rounded-2xl text-xs font-black uppercase text-white shadow-lg shadow-red-500/20 active:scale-95 transition-all disabled:opacity-50"
                   >
                     Confirm Reject
                   </button>
@@ -397,9 +536,10 @@ export default function ReviewModal({
             )
           ) : canMarkCollected ? (
             <button
+              type="button"
               onClick={handleMarkCollected}
               disabled={processing}
-              className="w-full py-3.5 bg-[#d9f99d] hover:bg-lime-300 rounded-2xl text-xs font-black uppercase text-black flex items-center justify-center gap-2 shadow-lg shadow-lime-400/20 active:scale-95 transition-all disabled:opacity-50"
+              className="w-full min-h-[48px] py-3.5 bg-[#d9f99d] hover:bg-lime-300 rounded-2xl text-xs font-black uppercase text-zinc-950 flex items-center justify-center gap-2 shadow-lg shadow-lime-400/20 active:scale-95 transition-all disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-700"
             >
               {processing ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -412,21 +552,25 @@ export default function ReviewModal({
         </div>
       </div>
 
-      {isImagePreviewOpen && payment?.screenshotUrl && (
+      {isImagePreviewOpen && screenshotUrl && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Full size payment proof image"
           onClick={() => setIsImagePreviewOpen(false)}
-          className="fixed inset-0 z-[140] bg-black/90 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200"
+          className="fixed inset-0 z-[140] bg-black/90 backdrop-blur-md flex items-center justify-center p-4"
         >
           <button
             type="button"
             onClick={() => setIsImagePreviewOpen(false)}
             aria-label="Close image preview"
-            className="fixed top-4 right-4 z-[150] w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center backdrop-blur-md border border-white/20 active:scale-95 transition-all"
+            className="fixed top-4 right-4 z-[150] min-h-[44px] min-w-[44px] rounded-full bg-white/20 hover:bg-white/30 text-white flex items-center justify-center backdrop-blur-md border border-white/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
           >
             <X className="w-6 h-6" />
           </button>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={payment.screenshotUrl}
+            src={screenshotUrl}
             alt="Payment Proof Full View"
             onClick={(e) => e.stopPropagation()}
             className="max-w-full max-h-[85vh] object-contain rounded-2xl shadow-2xl"

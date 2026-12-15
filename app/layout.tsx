@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/contexts/AuthContext";
@@ -14,26 +14,32 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+/**
+ * Multi-tenant platform metadata (single-tenant Satav/Mahi Turf branding removed per SPEC.md §6).
+ */
 export const metadata: Metadata = {
   metadataBase: new URL("https://turf-beta.vercel.app"),
-  title: "Satav Turf | Mahi Turf - Best Sports Turf in Wagholi, Pune",
+  title: {
+    default: "TurfFlow | Discover & Book Sports Turfs Online",
+    template: "%s | TurfFlow",
+  },
   description:
-    "Book Satav Turf (Mahi Turf) in Wagholi, Pune. Online booking for Football, Cricket, and Badminton. Best sports facilities in Pune.",
+    "Discover and book Football, Cricket, and Badminton turfs online with instant slot availability, UPI payments, and self-serve venue management.",
   alternates: {
     canonical: "/",
   },
   openGraph: {
-    title: "Satav Turf & Mahi Turf | Sports Turf Booking in Wagholi, Pune",
+    title: "TurfFlow | Multi-Tenant Sports Turf Booking Platform",
     description:
-      "Online booking for Satav Turf and Mahi Turf in Wagholi, Pune. Premium Football, Cricket, and Badminton courts.",
+      "Find nearby sports turfs, check real-time court availability, and book slots online.",
     url: "https://turf-beta.vercel.app",
-    siteName: "Satav Turf",
+    siteName: "TurfFlow",
     images: [
       {
         url: "/football_header.png",
         width: 1200,
         height: 630,
-        alt: "Satav Turf & Mahi Turf Wagholi",
+        alt: "TurfFlow Sports Turf Booking Platform",
       },
     ],
     locale: "en_US",
@@ -41,9 +47,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Satav Turf & Mahi Turf Wagholi | Book Online",
+    title: "TurfFlow | Discover & Book Sports Turfs Online",
     description:
-      "Book your sports slots at Satav Turf (Mahi Turf) Wagholi, Pune.",
+      "Real-time court availability and instant slot booking for Football, Cricket, and Badminton turfs.",
     images: ["/football_header.png"],
   },
   icons: {
@@ -53,18 +59,20 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "Satav Turf",
+    title: "TurfFlow",
   },
   formatDetection: {
     telephone: false,
   },
 };
 
-export const viewport = {
+/**
+ * WCAG 1.4.4 compliant viewport: pinch-to-zoom is preserved (no maximumScale restriction).
+ */
+export const viewport: Viewport = {
   themeColor: "#000000",
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
 };
 
 export default function RootLayout({
@@ -80,34 +88,14 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{
             __html: JSON.stringify({
               "@context": "https://schema.org",
-              "@type": "SportsActivityLocation",
-              name: "Satav Turf & Mahi Turf",
+              "@type": "WebApplication",
+              name: "TurfFlow",
+              applicationCategory: "SportsApplication",
+              operatingSystem: "Web",
               url: "https://turf-beta.vercel.app",
               logo: "https://turf-beta.vercel.app/ball.png",
               description:
-                "Premium sports turf booking for Football, Cricket, and Badminton at Satav Turf (Mahi Turf) in Wagholi, Pune.",
-              address: {
-                "@type": "PostalAddress",
-                streetAddress: "Wagholi",
-                addressLocality: "Pune",
-                addressRegion: "Maharashtra",
-                addressCountry: "IN",
-              },
-              potentialAction: {
-                "@type": "ReserveAction",
-                target: {
-                  "@type": "EntryPoint",
-                  urlTemplate: "https://turf-beta.vercel.app/",
-                  actionPlatform: [
-                    "http://schema.org/DesktopWebPlatform",
-                    "http://schema.org/MobileWebPlatform",
-                  ],
-                },
-                result: {
-                  "@type": "Reservation",
-                  name: "Turf Slot Booking",
-                },
-              },
+                "Multi-tenant sports turf discovery, real-time slot booking, and venue management platform.",
             }),
           }}
         />

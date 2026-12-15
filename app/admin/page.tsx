@@ -1,212 +1,533 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import BookingGrid from "@/components/BookingGrid";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
-  collection,
-  query,
-  onSnapshot,
-  where,
-  Timestamp,
-} from "firebase/firestore";
-import { db } from "@/lib/firebase";
-import {
-  getGlobalSettings,
-  updateGlobalSettings,
-} from "@/services/settingsService";
+  AlertCircle,
+  Building2,
+  Loader2,
+  PlusCircle,
+  ShieldAlert,
+} from "lucide-react";
+import type { Booking } from "@/app/types";
 import ProfileView from "@/components/ProfileView";
+import ReviewModal from "@/components/ReviewModal";
 import AdminBottomNav, {
   AdminSidebar,
-  AdminView,
+  type AdminView,
 } from "@/components/admin/AdminBottomNav";
-import ReviewModal from "@/components/ReviewModal";
 import AdminCalendarView from "@/components/admin/AdminCalendarView";
-import AdminHomeView from "@/components/admin/AdminHomeView";
-import { CollectionPeriodMode } from "@/components/admin/AdminCollectionStats";
-import {
-  AnalyticsBooking,
-  RegisteredUserSummary,
-} from "@/components/admin/AdminDesktopAnalytics";
+import type { CollectionPeriodMode } from "@/components/admin/AdminCollectionStats";
 import AdminGroundsManager from "@/components/admin/AdminGroundsManager";
+import AdminHomeView from "@/components/admin/AdminHomeView";
 import AdminSettings from "@/components/admin/AdminSettings";
-import UpiConfirmModal from "@/components/admin/UpiConfirmModal";
+import BillingStatusBanner from "@/components/admin/BillingStatusBanner";
+import SubAdminManager from "@/components/admin/SubAdminManager";
+import BookingModal from "@/components/user/BookingModal";
+import { useAuth } from "@/contexts/AuthContext";
 import { useBookings } from "@/hooks/useBookings";
 import { useCourts } from "@/hooks/useCourts";
-import { getCourtHourlyRate, getCourtsForSport } from "@/services/courtService";
-import BookingModal from "@/components/user/BookingModal";
+import {
+  getTurfAnalytics,
+  type AnalyticsRange,
+  type TurfAnalyticsResponse,
+} from "@/services/adminService";
+import { getBillingStatus } from "@/services/billingService";
 import { createBooking } from "@/services/bookingService";
-import { useAuth } from "@/contexts/AuthContext";
-import { SPORT_TO_COURT_MAP } from "@/types/firebase";
-import { SportType } from "@/app/types";
+import { getCourtsForSport } from "@/services/courtService";
+import {
+  getTurfSettings,
+  type SerializedTurf,
+} from "@/services/settingsService";
+import type {
+  SportType,
+  SubAdminPermissions,
+  TenantRole,
+} from "@/types/firebase";
 
-export default function AdminDashboard() {
+const EMPTY_PERMISSIONS: SubAdminPermissions = {
+  canViewBookings: false,
+  canManageBookings: false,
+  canManageCourts: false,
+  canViewPayments: false,
+  canManageQrUpi: false,
+  canViewAnalytics: false,
+  canManageSettings: false,
+  canManageSubAdmins: false,
+};
+
+function formatTurfDate(date: Date, timezone: string): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: timezone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(date);
+  } catch {
+    return date.toISOString().slice(0, 10);
+  }
+}
+
+function buildDateOptions(timezone: string): { value: string; label: string }[] {
+  const options: { value: string; label: string }[] = [];
+  const base = new Date();
+  for (let i = 0; i < 7; i += 1) {
+    const d = new Date(base.getTime() + i * 24 * 60 * 60 * 1000);
+    const value = formatTurfDate(d, timezone);
+    const label =
+      i === 0
+        ? "Today"
+        : i === 1
+          ? "Tomorrow"
+          : d.toLocaleDateString("en-US", {
+              weekday: "short",
+              day: "numeric",
+              month: "short",
+            });
+    options.push({ value, label });
+  }
+  return options;
+}
+
+function periodModeToAnalyticsRange(mode: CollectionPeriodMode): AnalyticsRange {
+  if (mode === "monthly") return "month";
+  if (mode === "yearly") return "year";
+  return "today";
+}
+
+function AdminDashboardContent() {
+  const {
+    user,
+    userData,
+    adminTurfs,
+    loading: authLoading,
+    refreshAuthData,
+  } = useAuth();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  const urlTurfId = searchParams.get("turfId")?.trim() || "";
+  const isBillingReturn = searchParams.get("billing") === "return";
+
+  const activeMemberships = useMemo(
+    () => adminTurfs.filter((t) => t.isActive !== false),
+    [adminTurfs],
+  );
+
+  // Resolve active turfId: prefer URL ?turfId=... if user is an active member, else first active turf.
+  const activeMembership = useMemo(() => {
+    if (activeMemberships.length === 0) return null;
+    if (urlTurfId) {
+      const matched = activeMemberships.find((t) => t.turfId === urlTurfId);
+      if (matched) return matched;
+    }
+    return activeMemberships[0];
+  }, [activeMemberships, urlTurfId]);
+
+  const activeTurfId = activeMembership?.turfId || "";
+
+  // Sync URL ?turfId=... when auto-selecting a turf.
+  useEffect(() => {
+    if (activeTurfId && urlTurfId !== activeTurfId) {
+      const nextParams = new URLSearchParams(searchParams.toString());
+      nextParams.set("turfId", activeTurfId);
+      router.replace(`/admin?${nextParams.toString()}`, { scroll: false });
+    }
+  }, [activeTurfId, urlTurfId, searchParams, router]);
+
   const [view, setView] = useState<AdminView>("home");
   const [selectedSport, setSelectedSport] = useState("Football");
-  const [reviewingBooking, setReviewingBooking] = useState<any | null>(null);
-  const [advancePayment, setAdvancePayment] = useState(70);
-  const [upiId, setUpiId] = useState("");
-  const [initialUpiId, setInitialUpiId] = useState("");
-  const [isUpiConfirmOpen, setIsUpiConfirmOpen] = useState(false);
-  const [adminPhone, setAdminPhone] = useState("");
-  const [priceCricket, setPriceCricket] = useState(400);
-  const [priceFootball, setPriceFootball] = useState(400);
-  const [priceBadminton, setPriceBadminton] = useState(300);
-  const [openHour, setOpenHour] = useState(0);
-  const [closeHour, setCloseHour] = useState(24);
-  const [qrImageUrl, setQrImageUrl] = useState("");
-  const [isUpdatingSettings, setIsUpdatingSettings] = useState(false);
-  const [settingsLoading, setSettingsLoading] = useState(true);
-  const [showSaveSuccess, setShowSaveSuccess] = useState(false);
+  const [reviewingBooking, setReviewingBooking] = useState<Booking | null>(
+    null,
+  );
 
+  const [turf, setTurf] = useState<SerializedTurf | null>(null);
+  const [role, setRole] = useState<TenantRole>(
+    activeMembership?.role ?? "sub_admin",
+  );
+  const [permissions, setPermissions] = useState<SubAdminPermissions>(
+    activeMembership?.permissions ?? EMPTY_PERMISSIONS,
+  );
+  const [settingsLoading, setSettingsLoading] = useState<boolean>(
+    Boolean(activeTurfId),
+  );
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+
+  // Billing return & pending reconciliation polling state
+  const [isPollingBilling, setIsPollingBilling] = useState(false);
+  const [billingNotice, setBillingNotice] = useState<string | null>(null);
+  const pollingActiveRef = useRef(false);
+
+  // Walk-in booking modal state
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [newBookingStart, setNewBookingStart] = useState("");
-  const [newBookingEnd, setNewBookingEnd] = useState("");
+  const [newBookingStart, setNewBookingStart] = useState("10:00");
+  const [newBookingEnd, setNewBookingEnd] = useState("11:00");
   const [selectedCourtId, setSelectedCourtId] = useState("");
+  const [actionAlert, setActionAlert] = useState<string | null>(null);
+
+  // Analytics & date state
   const [periodMode, setPeriodMode] = useState<CollectionPeriodMode>("daily");
   const [anchorDate, setAnchorDate] = useState<Date>(() => new Date());
-  const [periodStats, setPeriodStats] = useState({
-    football: 0,
-    cricket: 0,
-    badminton: 0,
-    total: 0,
-  });
-  const [periodBookings, setPeriodBookings] = useState<AnalyticsBooking[]>([]);
-  const [historyBookings, setHistoryBookings] = useState<AnalyticsBooking[]>(
-    [],
+  const [analytics, setAnalytics] = useState<TurfAnalyticsResponse | null>(
+    null,
   );
-  const [registeredUsers, setRegisteredUsers] = useState<
-    RegisteredUserSummary[]
-  >([]);
-  const [statsLoading, setStatsLoading] = useState(true);
-  const { user, userData } = useAuth();
+  const [statsLoading, setStatsLoading] = useState(false);
 
-  useEffect(() => {
-    const unsubUsers = onSnapshot(collection(db, "users"), (snap) => {
-      const list: RegisteredUserSummary[] = snap.docs.map((d) => {
-        const data = d.data() as any;
-        return {
-          id: d.id,
-          name: data.name || "",
-          email: data.email || "",
-          phone: data.phone || "",
-          role: data.role || "user",
-        };
-      });
-      setRegisteredUsers(list);
-    });
-    return () => unsubUsers();
-  }, []);
-
-  useEffect(() => {
-    getGlobalSettings().then((settings) => {
-      setAdvancePayment(settings.advancePaymentAmount);
-      const loadedUpi = settings.upiId || "upiid@5enter";
-      setUpiId(loadedUpi);
-      setInitialUpiId(loadedUpi);
-      setAdminPhone(settings.adminPhone || "9000000000");
-      setPriceCricket(settings.priceCricket || 400);
-      setPriceFootball(settings.priceFootball || 400);
-      setPriceBadminton(settings.priceBadminton || 300);
-      setOpenHour(settings.openHour ?? 0);
-      setCloseHour(Math.min(24, settings.closeHour ?? 24));
-      setQrImageUrl(settings.qrImageUrl || "");
-      setSettingsLoading(false);
-    });
-  }, []);
-
-  const { groundBookings, allBookings, loading: bookingsLoading } = useBookings(null);
-  const { courts, loading: courtsLoading } = useCourts();
-  const availableSports = Array.from(
-    new Set(
-      courts
-        .filter((c) => c.isActive)
-        .flatMap((c) => c.allowedSports || []),
-    ),
-  );
-
-  useEffect(() => {
-    const unsubUsers = onSnapshot(collection(db, "users"), (snap) => {
-      const list: RegisteredUserSummary[] = snap.docs.map((d) => {
-        const data = d.data() as any;
-        return {
-          id: d.id,
-          name: data.name || "",
-          email: data.email || "",
-          phone: data.phone || "",
-          role: data.role || "user",
-        };
-      });
-      setRegisteredUsers(list);
-    });
-    return () => unsubUsers();
-  }, []);
-
-  useEffect(() => {
-    if (
-      availableSports.length > 0 &&
-      !availableSports.includes(selectedSport.toUpperCase() as any)
-    ) {
-      const first = availableSports[0];
-      setSelectedSport(
-        first === "BADMINTON"
-          ? "Badminton"
-          : first === "CRICKET"
-            ? "Cricket"
-            : "Football",
+  const handleSelectTurf = useCallback(
+    (nextTurfId: string) => {
+      const targetMembership = activeMemberships.find(
+        (t) => t.turfId === nextTurfId,
       );
-    }
-  }, [availableSports, selectedSport]);
-
-  const sportCourts = getCourtsForSport(courts, selectedSport);
-
-  const performSaveSettings = async () => {
-    setIsUpdatingSettings(true);
-    try {
-      await updateGlobalSettings({
-        advancePaymentAmount: advancePayment,
-        upiId: upiId.trim(),
-        adminPhone: adminPhone,
-        priceCricket: priceCricket,
-        priceFootball: priceFootball,
-        priceBadminton: priceBadminton,
-        openHour: openHour,
-        closeHour: closeHour,
-        qrImageUrl: qrImageUrl,
+      setReviewingBooking(null);
+      setIsModalOpen(false);
+      setTurf(null);
+      setAnalytics(null);
+      setSettingsError(null);
+      setBillingNotice(null);
+      setActionAlert(null);
+      setRole(targetMembership?.role ?? "sub_admin");
+      setPermissions(targetMembership?.permissions ?? EMPTY_PERMISSIONS);
+      setSettingsLoading(true);
+      router.replace(`/admin?turfId=${encodeURIComponent(nextTurfId)}`, {
+        scroll: false,
       });
-      setInitialUpiId(upiId.trim());
-      setIsUpiConfirmOpen(false);
-      console.log(`[AdminSettings] Settings updated successfully`);
-      setShowSaveSuccess(true);
-      setTimeout(() => setShowSaveSuccess(false), 3000);
-    } catch (error) {
-      console.error("Failed to update settings:", error);
-    } finally {
-      setIsUpdatingSettings(false);
-    }
-  };
+    },
+    [activeMemberships, router],
+  );
 
-  const handleUpdateSettings = async () => {
-    if (upiId.trim() && upiId.trim() !== initialUpiId.trim()) {
-      setIsUpiConfirmOpen(true);
+  // Derived active-turf snapshot: prevents briefly flashing the previous turf's
+  // BillingStatusBanner or permissions while `getTurfSettings(activeTurfId)` is loading.
+  const isActiveTurfLoaded = Boolean(turf && turf.id === activeTurfId);
+  const effectiveTurf = isActiveTurfLoaded ? turf : null;
+  const effectiveRole = isActiveTurfLoaded
+    ? role
+    : (activeMembership?.role ?? "sub_admin");
+  const effectivePermissions = isActiveTurfLoaded
+    ? permissions
+    : (activeMembership?.permissions ?? EMPTY_PERMISSIONS);
+  const effectiveSettingsLoading =
+    settingsLoading || (Boolean(activeTurfId) && !isActiveTurfLoaded);
+
+  const timezone = effectiveTurf?.timezone || "Asia/Kolkata";
+  const [selectedDate, setSelectedDate] = useState<string>(() =>
+    formatTurfDate(new Date(), "Asia/Kolkata"),
+  );
+
+  const loadTurfDetails = useCallback(async () => {
+    if (!activeTurfId) {
+      setTurf(null);
+      setSettingsLoading(false);
       return;
     }
-    await performSaveSettings();
+    setSettingsLoading(true);
+    setSettingsError(null);
+    try {
+      const data = await getTurfSettings(activeTurfId);
+      setTurf(data.turf);
+      setRole(data.role);
+      setPermissions(data.permissions);
+      setSelectedDate(
+        formatTurfDate(new Date(), data.turf.timezone || "Asia/Kolkata"),
+      );
+    } catch (err) {
+      setSettingsError(
+        err instanceof Error ? err.message : "Failed to load turf settings.",
+      );
+    } finally {
+      setSettingsLoading(false);
+    }
+  }, [activeTurfId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.resolve()
+      .then(() => {
+        if (!cancelled) {
+          return loadTurfDetails();
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [loadTurfDetails]);
+
+  // Poll Dodo billing status on ?billing=return or when subscription is pending (up to 6 attempts every 2s).
+  useEffect(() => {
+    if (!activeTurfId || !turf) return;
+    const subStatus = turf.subscription?.status;
+    const shouldPoll =
+      isBillingReturn && (turf.status !== "published" || subStatus !== "active");
+    const shouldPollPending = !isBillingReturn && subStatus === "pending";
+
+    if (!shouldPoll && !shouldPollPending) {
+      return;
+    }
+    if (pollingActiveRef.current) return;
+
+    pollingActiveRef.current = true;
+    let cancelled = false;
+    setIsPollingBilling(true);
+
+    const runPoll = async () => {
+      for (let attempt = 1; attempt <= 6; attempt += 1) {
+        if (cancelled) return;
+        try {
+          const status = await getBillingStatus(activeTurfId);
+          if (
+            status.turfStatus === "published" &&
+            status.subscriptionStatus === "active"
+          ) {
+            if (cancelled) return;
+            setBillingNotice(
+              "Subscription active! Your turf is now published and accepting bookings.",
+            );
+            await Promise.all([refreshAuthData(), loadTurfDetails()]);
+            if (isBillingReturn) {
+              router.replace(`/admin?turfId=${encodeURIComponent(activeTurfId)}`, {
+                scroll: false,
+              });
+            }
+            return;
+          }
+          if (status.lastPaymentStatus === "failed") {
+            setBillingNotice(
+              "Recent subscription payment failed. Please retry checkout to publish your turf.",
+            );
+            return;
+          }
+        } catch {
+          // Continue polling transiently; webhook may still be processing.
+        }
+
+        if (attempt < 6) {
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+        }
+      }
+
+      if (!cancelled && isBillingReturn) {
+        setBillingNotice(
+          "Payment confirmation is still pending. Click Refresh in a moment if your turf is not published yet.",
+        );
+      }
+    };
+
+    void runPoll().finally(() => {
+      pollingActiveRef.current = false;
+      if (!cancelled) {
+        setIsPollingBilling(false);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      pollingActiveRef.current = false;
+    };
+  }, [
+    activeTurfId,
+    turf,
+    isBillingReturn,
+    refreshAuthData,
+    loadTurfDetails,
+    router,
+  ]);
+
+  const handleManualBillingRefresh = async () => {
+    if (!activeTurfId) return;
+    setIsPollingBilling(true);
+    try {
+      const status = await getBillingStatus(activeTurfId);
+      if (
+        status.turfStatus === "published" &&
+        status.subscriptionStatus === "active"
+      ) {
+        setBillingNotice("Subscription active! Turf is published.");
+      }
+      await Promise.all([refreshAuthData(), loadTurfDetails()]);
+    } catch (err) {
+      setBillingNotice(
+        err instanceof Error ? err.message : "Could not refresh billing status.",
+      );
+    } finally {
+      setIsPollingBilling(false);
+    }
   };
 
-  const getGroundKey = (s: string) =>
-    s === "Cricket" || s === "Football" ? "Football" : "Badminton";
+  // Compute RBAC-allowed views from the active turf's effective permissions
+  const allowedViews = useMemo<AdminView[]>(() => {
+    const list: AdminView[] = [];
+    if (
+      effectivePermissions.canViewBookings ||
+      effectivePermissions.canViewAnalytics
+    ) {
+      list.push("home");
+    }
+    if (effectivePermissions.canViewBookings) {
+      list.push("calendar");
+    }
+    if (effectivePermissions.canManageCourts) {
+      list.push("courts");
+    }
+    if (
+      effectivePermissions.canManageSettings ||
+      effectivePermissions.canManageQrUpi
+    ) {
+      list.push("settings");
+    }
+    if (
+      effectiveRole === "turf_admin" &&
+      effectivePermissions.canManageSubAdmins
+    ) {
+      list.push("team");
+    }
+    list.push("profile");
+    return list;
+  }, [effectivePermissions, effectiveRole]);
+
+  const effectiveView = allowedViews.includes(view)
+    ? view
+    : (allowedViews[0] ?? "profile");
+
+  // Bounded turf-scoped courts & single-day bookings
+  const {
+    courts,
+    loading: courtsLoading,
+    refresh: refreshCourts,
+  } = useCourts({
+    turfId: activeTurfId || null,
+    mode: "admin",
+    enabled: Boolean(activeTurfId),
+  });
+
+  const {
+    groundBookings,
+    allBookings,
+    loading: bookingsLoading,
+    refresh: refreshBookings,
+  } = useBookings({
+    turfId: activeTurfId || null,
+    date: selectedDate,
+    mode: "admin",
+    timezone,
+    enabled: Boolean(
+      activeTurfId && isActiveTurfLoaded && effectivePermissions.canViewBookings,
+    ),
+  });
+
+  // Bounded pre-aggregated analytics (fetched only when canViewAnalytics)
+  const loadAnalytics = useCallback(async () => {
+    if (
+      !activeTurfId ||
+      !isActiveTurfLoaded ||
+      !effectivePermissions.canViewAnalytics
+    ) {
+      setAnalytics(null);
+      return;
+    }
+    setStatsLoading(true);
+    try {
+      const range = periodModeToAnalyticsRange(periodMode);
+      const anchorDateStr = formatTurfDate(anchorDate, timezone);
+      const data = await getTurfAnalytics(activeTurfId, range, anchorDateStr);
+      setAnalytics(data);
+    } catch {
+      setAnalytics(null);
+    } finally {
+      setStatsLoading(false);
+    }
+  }, [
+    activeTurfId,
+    isActiveTurfLoaded,
+    effectivePermissions.canViewAnalytics,
+    periodMode,
+    anchorDate,
+    timezone,
+  ]);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.resolve()
+      .then(() => {
+        if (!cancelled) {
+          return loadAnalytics();
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [loadAnalytics]);
+
+  const availableSports = useMemo(() => {
+    const fromCourts = Array.from(
+      new Set(
+        courts
+          .filter((c) => c.isActive)
+          .flatMap((c) => c.allowedSports || []),
+      ),
+    );
+    if (fromCourts.length > 0) return fromCourts;
+    return effectiveTurf?.availableSports ?? ["FOOTBALL"];
+  }, [courts, effectiveTurf?.availableSports]);
+
+  const effectiveSelectedSport = useMemo(() => {
+    if (
+      availableSports.length > 0 &&
+      !availableSports.includes(selectedSport.toUpperCase() as SportType)
+    ) {
+      const first = availableSports[0];
+      return first === "BADMINTON"
+        ? "Badminton"
+        : first === "CRICKET"
+          ? "Cricket"
+          : "Football";
+    }
+    return selectedSport;
+  }, [availableSports, selectedSport]);
+
+  const sportCourts = useMemo(
+    () => getCourtsForSport(courts, effectiveSelectedSport),
+    [courts, effectiveSelectedSport],
+  );
+
+  const dateOptions = useMemo(() => buildDateOptions(timezone), [timezone]);
+
+  const pendingCounts = useMemo(() => {
+    const counts = { football: 0, cricket: 0, badminton: 0 };
+    for (const b of allBookings) {
+      if (b.status !== "PAYMENT_SUBMITTED") continue;
+      const sp = String(b.sport || "").toUpperCase();
+      if (sp === "FOOTBALL") counts.football += 1;
+      else if (sp === "CRICKET") counts.cricket += 1;
+      else if (sp === "BADMINTON") counts.badminton += 1;
+    }
+    // Keep groundBookings referenced cleanly for sport totals
+    void groundBookings;
+    return counts;
+  }, [allBookings, groundBookings]);
+
+  const openHour = effectiveTurf?.operatingHours?.openHour ?? 6;
+  const closeHour = Math.min(
+    24,
+    effectiveTurf?.operatingHours?.closeHour ?? 24,
+  );
 
   const handleSlotClick = (hour: number, courtId: string) => {
-    const now = new Date();
-    let startMinute = 0;
-    if (hour === now.getHours() && now.getMinutes() > 0) {
-      startMinute = Math.min(45, Math.ceil(now.getMinutes() / 15) * 15);
+    if (!effectivePermissions.canManageBookings || !effectiveTurf) return;
+    if (effectiveTurf.status !== "published") {
+      setActionAlert(
+        "Walk-in and online bookings are disabled until this turf's monthly subscription is active and published.",
+      );
+      return;
     }
 
-    const startStr = `${hour.toString().padStart(2, "0")}:${startMinute.toString().padStart(2, "0")}`;
+    setActionAlert(null);
+    const startStr = `${String(hour).padStart(2, "0")}:00`;
     const endHour = Math.min(closeHour, hour + 1);
-    const endMinute = endHour === closeHour ? 0 : startMinute;
-    const endStr = `${endHour.toString().padStart(2, "0")}:${endMinute.toString().padStart(2, "0")}`;
+    const endStr =
+      endHour === 24 ? "00:00" : `${String(endHour).padStart(2, "0")}:00`;
 
     setNewBookingStart(startStr);
     setNewBookingEnd(endStr);
@@ -215,342 +536,346 @@ export default function AdminDashboard() {
   };
 
   const handleInitiateBooking = async () => {
-    if (!user) return;
-
-    const startParts = newBookingStart.split(":");
-    const endParts = newBookingEnd.split(":");
-
-    const today = new Date();
-    const startDate = new Date(today);
-    startDate.setHours(parseInt(startParts[0]), parseInt(startParts[1]), 0, 0);
-
-    const endHourVal = parseInt(endParts[0]);
-    const endMinVal = parseInt(endParts[1]);
-    const endDate = new Date(today);
-    if (
-      endHourVal === 0 &&
-      endMinVal === 0 &&
-      (startDate.getHours() > 0 || startDate.getMinutes() > 0)
-    ) {
-      endDate.setHours(24, 0, 0, 0);
-    } else {
-      endDate.setHours(endHourVal, endMinVal, 0, 0);
+    if (!user || !effectiveTurf || !effectivePermissions.canManageBookings) {
+      return;
     }
-
     const specificCourtId = selectedCourtId || sportCourts[0]?.id;
-
-    const { success, error } = await createBooking(
-      user.uid,
-      userData?.name || "Admin",
-      userData?.phone || user.phoneNumber || "",
-      selectedSport.toUpperCase() as SportType,
-      startDate,
-      endDate,
-      specificCourtId,
-      undefined, // no screenshot
-      true, // isAdmin
-    );
-
-    if (success) {
-      setIsModalOpen(false);
-    } else {
-      throw new Error(error);
+    if (!specificCourtId) {
+      throw new Error("No active court available for this sport.");
     }
+
+    await createBooking(effectiveTurf.id, {
+      courtId: specificCourtId,
+      sport: effectiveSelectedSport.toUpperCase() as SportType,
+      date: selectedDate,
+      startTime: newBookingStart,
+      endTime: newBookingEnd,
+      userName: userData?.name || user.displayName || "Walk-in Customer",
+      userPhone: userData?.phone || effectiveTurf.adminDetails?.phone || "",
+      isAdminBooking: true,
+    });
+
+    setIsModalOpen(false);
+    await Promise.all([refreshBookings(), loadAnalytics()]);
   };
 
-  // Calculate collection stats for selected period (daily / monthly / yearly)
-  const now = new Date();
-  const todayStr = `${now.getFullYear()}-${(now.getMonth() + 1).toString().padStart(2, "0")}-${now.getDate().toString().padStart(2, "0")}`;
-
-  useEffect(() => {
-    const unsubUsers = onSnapshot(collection(db, "users"), (snap) => {
-      const list: RegisteredUserSummary[] = snap.docs.map((d) => {
-        const data = d.data() as any;
-        return {
-          id: d.id,
-          name: data.name || "",
-          email: data.email || "",
-          phone: data.phone || "",
-          role: data.role || "user",
-        };
-      });
-      setRegisteredUsers(list);
-    });
-    return () => unsubUsers();
-  }, []);
-
-  useEffect(() => {
-    setStatsLoading(true);
-    let start: Date;
-    let end: Date;
-
-    if (periodMode === "daily") {
-      start = new Date(
-        anchorDate.getFullYear(),
-        anchorDate.getMonth(),
-        anchorDate.getDate(),
-        0,
-        0,
-        0,
-        0,
-      );
-      end = new Date(
-        anchorDate.getFullYear(),
-        anchorDate.getMonth(),
-        anchorDate.getDate() + 1,
-        0,
-        0,
-        0,
-        0,
-      );
-    } else if (periodMode === "monthly") {
-      start = new Date(
-        anchorDate.getFullYear(),
-        anchorDate.getMonth(),
-        1,
-        0,
-        0,
-        0,
-        0,
-      );
-      end = new Date(
-        anchorDate.getFullYear(),
-        anchorDate.getMonth() + 1,
-        1,
-        0,
-        0,
-        0,
-        0,
-      );
-    } else {
-      start = new Date(anchorDate.getFullYear(), 0, 1, 0, 0, 0, 0);
-      end = new Date(anchorDate.getFullYear() + 1, 0, 1, 0, 0, 0, 0);
-    }
-
-    const q = query(
-      collection(db, "bookings"),
-      where("startTime", ">=", Timestamp.fromDate(start)),
-      where("startTime", "<", Timestamp.fromDate(end)),
+  if (authLoading) {
+    return (
+      <div
+        role="status"
+        aria-label="Loading admin dashboard"
+        className="min-h-screen flex items-center justify-center bg-[#f8fafc] dark:bg-zinc-950"
+      >
+        <Loader2 className="w-10 h-10 text-lime-600 animate-spin" aria-hidden="true" />
+      </div>
     );
+  }
 
-    const unsubscribe = onSnapshot(
-      q,
-      (snapshot) => {
-        const activeDocs: AnalyticsBooking[] = [];
-        const allDocs: AnalyticsBooking[] = [];
-        const nextStats = snapshot.docs.reduce(
-          (acc, docSnap) => {
-            const b = docSnap.data() as any;
-            const startD = b.startTime?.toDate ? b.startTime.toDate() : null;
-            const endD = b.endTime?.toDate ? b.endTime.toDate() : null;
-            const startHour = startD
-              ? startD.getHours() + startD.getMinutes() / 60
-              : 0;
-            let endHour = endD ? endD.getHours() + endD.getMinutes() / 60 : 0;
-            if (endHour === 0 && startD && endD && endD > startD) endHour = 24;
+  // Empty state when authenticated user has no admin turfs yet
+  if (activeMemberships.length === 0) {
+    return (
+      <div className="min-h-screen bg-[#f8fafc] dark:bg-zinc-950 text-zinc-900 dark:text-white">
+        <header className="border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+            <span className="text-base font-black text-zinc-900 dark:text-white">
+              TurfFlow Admin
+            </span>
+            <nav aria-label="Empty state navigation" className="flex items-center gap-2">
+              <Link
+                href="/"
+                className="min-h-[44px] inline-flex items-center px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-black text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+              >
+                Booking Home
+              </Link>
+            </nav>
+          </div>
+        </header>
 
-            const item: AnalyticsBooking = {
-              id: docSnap.id,
-              userId: b.userId,
-              userName: b.userName,
-              userPhone: b.userPhone,
-              sport: b.sport,
-              status: b.status,
-              totalAmount: b.totalAmount,
-              amount: b.amount,
-              reservationFee: b.reservationFee,
-              remainingAmount: b.remainingAmount,
-              isRemainingPaid: b.isRemainingPaid,
-              courtId: b.courtId,
-              date: b.date,
-              startTime: startHour,
-              endTime: endHour,
-              startTimeMs: startD ? startD.getTime() : undefined,
-            };
-            allDocs.push(item);
-
-            if (b.status === "CANCELLED" || b.status === "NO_SHOW") return acc;
-            activeDocs.push(item);
-            const sport = b.sport?.toUpperCase();
-            const amount = Number(b.totalAmount || b.amount || 0);
-            if (sport === "FOOTBALL") acc.football += amount;
-            else if (sport === "CRICKET") acc.cricket += amount;
-            else if (sport === "BADMINTON") acc.badminton += amount;
-            acc.total += amount;
-            return acc;
-          },
-          { football: 0, cricket: 0, badminton: 0, total: 0 },
-        );
-        setPeriodBookings(activeDocs);
-        setHistoryBookings(allDocs);
-        setPeriodStats(nextStats);
-        setStatsLoading(false);
-      },
-      (err) => {
-        console.error("[AdminDashboard] Stats query error:", err);
-        setStatsLoading(false);
-      },
+        <main className="max-w-3xl mx-auto px-4 sm:px-6 py-12">
+          <section
+            aria-labelledby="empty-admin-heading"
+            className="bg-white dark:bg-zinc-900 rounded-[32px] p-8 sm:p-10 border border-zinc-200 dark:border-zinc-800 shadow-sm text-center space-y-5"
+          >
+            <div className="w-16 h-16 rounded-2xl bg-[#d9f99d] flex items-center justify-center mx-auto">
+              <Building2 className="w-8 h-8 text-zinc-950" aria-hidden="true" />
+            </div>
+            <div className="space-y-2">
+              <h1
+                id="empty-admin-heading"
+                className="text-2xl sm:text-3xl font-black text-zinc-900 dark:text-white"
+              >
+                No Turfs Linked to Your Account
+              </h1>
+              <p className="text-sm font-medium text-zinc-600 dark:text-zinc-300 max-w-md mx-auto">
+                Launch your multi-tenant turf booking page in minutes, or sign
+                in with an email invited as a Sub-Admin.
+              </p>
+            </div>
+            <div className="pt-2 flex flex-wrap justify-center gap-3">
+              <Link
+                href="/onboarding"
+                className="min-h-[48px] px-6 py-3 rounded-2xl bg-[#d9f99d] hover:bg-lime-300 text-zinc-950 text-sm font-black inline-flex items-center gap-2 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-700"
+              >
+                <PlusCircle className="w-5 h-5" aria-hidden="true" />
+                <span>List Your Turf</span>
+              </Link>
+              <Link
+                href="/"
+                className="min-h-[48px] px-6 py-3 rounded-2xl bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-white text-sm font-black inline-flex items-center"
+              >
+                Browse Published Turfs
+              </Link>
+            </div>
+          </section>
+        </main>
+      </div>
     );
-
-    return () => unsubscribe();
-  }, [periodMode, anchorDate]);
-
-  // Calculate pending counts for notification bubbles (today's pending only)
-  const pendingCounts = Object.entries(groundBookings).reduce(
-    (acc, [ground, bookings]) => {
-      const pendingCount = bookings.filter(
-        (b) => b.status === "PAYMENT_SUBMITTED" && b.date === todayStr,
-      ).length;
-      if (ground === "Football") acc.football = pendingCount;
-      if (ground === "Badminton") acc.badminton = pendingCount;
-      return acc;
-    },
-    { football: 0, badminton: 0 },
-  );
+  }
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] dark:bg-zinc-950 font-sans pb-32 lg:pb-0 lg:flex">
-      <AdminSidebar view={view} setView={setView} />
-      <div className="flex-1 min-w-0 max-w-7xl mx-auto h-full flex flex-col">
-        {view === "home" && (
-          <AdminHomeView
-            pendingCounts={pendingCounts}
-            availableSports={availableSports}
-            loading={courtsLoading || bookingsLoading || settingsLoading}
-            setSelectedSport={setSelectedSport}
-            setView={setView}
-            stats={periodStats}
-            periodBookings={periodBookings}
-            historyBookings={historyBookings}
-            registeredUsers={registeredUsers}
-            periodMode={periodMode}
-            setPeriodMode={setPeriodMode}
-            anchorDate={anchorDate}
-            setAnchorDate={setAnchorDate}
-            statsLoading={statsLoading}
-            onBookingClick={(booking) => setReviewingBooking(booking)}
-          />
-        )}
+    <div className="min-h-screen bg-[#f8fafc] dark:bg-zinc-950 text-zinc-900 dark:text-white pb-24 lg:pb-0 lg:flex">
+      <AdminSidebar
+        view={effectiveView}
+        setView={setView}
+        allowedViews={allowedViews}
+        adminTurfs={activeMemberships}
+        activeTurfId={activeTurfId}
+        onSelectTurf={handleSelectTurf}
+        activeTurfSlug={effectiveTurf?.slug}
+        isActiveTurfPublished={effectiveTurf?.status === "published"}
+      />
 
-        {view === "calendar" && (
-          <AdminCalendarView
-            selectedSport={selectedSport}
-            setSelectedSport={setSelectedSport}
-            availableSports={availableSports}
-            pendingCounts={pendingCounts}
-            courts={sportCourts}
-            allBookings={allBookings}
-            todayStr={todayStr}
-            loading={courtsLoading || bookingsLoading}
-            openHour={openHour}
-            closeHour={closeHour}
-            setReviewingBooking={setReviewingBooking}
-            handleSlotClick={handleSlotClick}
-          />
-        )}
+      <div className="flex-1 min-w-0 max-w-7xl mx-auto flex flex-col">
+        <header className="px-4 sm:px-6 pt-4 pb-3 border-b border-zinc-200 dark:border-zinc-800 bg-white/80 dark:bg-zinc-900/80 backdrop-blur-sm flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[11px] font-black uppercase tracking-wider text-lime-700 dark:text-lime-400">
+              {effectiveRole === "turf_admin"
+                ? "Primary Turf Admin"
+                : "Sub-Admin Workspace"}
+            </p>
+            <h1 className="text-lg sm:text-xl font-black text-zinc-900 dark:text-white truncate">
+              {effectiveTurf?.name ||
+                activeMembership?.turfName ||
+                "Turf Dashboard"}
+            </h1>
+          </div>
+          <div className="flex items-center gap-2 text-xs font-bold text-zinc-600 dark:text-zinc-300">
+            <span className="px-2.5 py-1 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 truncate max-w-[180px]">
+              {userData?.name || user?.email}
+            </span>
+          </div>
+        </header>
 
-        {view === "courts" && (
-          <AdminGroundsManager courts={courts} loading={courtsLoading} />
-        )}
+        <main className="flex-1 flex flex-col min-w-0">
+          {/* Subscription & Publication Banner (rendered only for matched active turf) */}
+          {effectiveTurf && (
+            <div className="px-4 sm:px-6 pt-5">
+              <BillingStatusBanner
+                turf={effectiveTurf}
+                role={effectiveRole}
+                isPollingBilling={isPollingBilling}
+                billingNotice={billingNotice}
+                onRefreshStatus={handleManualBillingRefresh}
+              />
+            </div>
+          )}
 
-        {view === "settings" && (
-          <AdminSettings
-            advancePayment={advancePayment}
-            setAdvancePayment={setAdvancePayment}
-            upiId={upiId}
-            setUpiId={setUpiId}
-            adminPhone={adminPhone}
-            setAdminPhone={setAdminPhone}
-            priceCricket={priceCricket}
-            setPriceCricket={setPriceCricket}
-            priceFootball={priceFootball}
-            setPriceFootball={setPriceFootball}
-            priceBadminton={priceBadminton}
-            setPriceBadminton={setPriceBadminton}
-            openHour={openHour}
-            setOpenHour={setOpenHour}
-            closeHour={closeHour}
-            setCloseHour={setCloseHour}
-            qrImageUrl={qrImageUrl}
-            setQrImageUrl={setQrImageUrl}
-            availableSports={availableSports}
-            onUpdateSettings={handleUpdateSettings}
-            isUpdatingSettings={isUpdatingSettings}
-            showSaveSuccess={showSaveSuccess}
-          />
-        )}
+          {settingsError && (
+            <div className="px-4 sm:px-6 pt-4">
+              <div
+                role="alert"
+                className="p-4 rounded-2xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 flex items-center gap-2.5 text-xs font-bold text-red-800 dark:text-red-200"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{settingsError}</span>
+              </div>
+            </div>
+          )}
 
-        {view === "profile" && <ProfileView />}
+          {actionAlert && (
+            <div className="px-4 sm:px-6 pt-4">
+              <div
+                role="alert"
+                className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 flex items-center gap-2.5 text-xs font-bold text-amber-900 dark:text-amber-200"
+              >
+                <ShieldAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{actionAlert}</span>
+              </div>
+            </div>
+          )}
 
-        {reviewingBooking && (
+          {effectiveView === "home" && (
+            <AdminHomeView
+              pendingCounts={pendingCounts}
+              availableSports={availableSports}
+              loading={
+                effectiveSettingsLoading || courtsLoading || bookingsLoading
+              }
+              setSelectedSport={setSelectedSport}
+              setView={setView}
+              analytics={analytics}
+              bookings={allBookings}
+              canViewAnalytics={effectivePermissions.canViewAnalytics}
+              canViewPayments={effectivePermissions.canViewPayments}
+              canViewBookings={effectivePermissions.canViewBookings}
+              periodMode={periodMode}
+              setPeriodMode={setPeriodMode}
+              anchorDate={anchorDate}
+              setAnchorDate={setAnchorDate}
+              statsLoading={statsLoading}
+              adminTurfs={activeMemberships}
+              activeTurfId={activeTurfId}
+              onSelectTurf={handleSelectTurf}
+              onBookingClick={(booking) => setReviewingBooking(booking)}
+            />
+          )}
+
+          {effectiveView === "calendar" &&
+            effectivePermissions.canViewBookings && (
+              <AdminCalendarView
+                selectedSport={effectiveSelectedSport}
+                setSelectedSport={setSelectedSport}
+                availableSports={availableSports}
+                pendingCounts={pendingCounts}
+                courts={sportCourts}
+                allBookings={allBookings}
+                selectedDate={selectedDate}
+                dateOptions={dateOptions}
+                onSelectDate={setSelectedDate}
+                timezone={timezone}
+                loading={
+                  effectiveSettingsLoading || courtsLoading || bookingsLoading
+                }
+                openHour={openHour}
+                closeHour={closeHour}
+                canManageBookings={effectivePermissions.canManageBookings}
+                setReviewingBooking={(booking) => setReviewingBooking(booking)}
+                handleSlotClick={handleSlotClick}
+              />
+            )}
+
+          {effectiveView === "courts" &&
+            effectivePermissions.canManageCourts &&
+            activeTurfId && (
+              <AdminGroundsManager
+                turfId={activeTurfId}
+                courts={courts}
+                loading={effectiveSettingsLoading || courtsLoading}
+                onRefresh={async () => {
+                  await Promise.all([refreshCourts(), loadTurfDetails()]);
+                }}
+              />
+            )}
+
+          {effectiveView === "settings" &&
+            effectiveTurf &&
+            (effectivePermissions.canManageSettings ||
+              effectivePermissions.canManageQrUpi) && (
+              <AdminSettings
+                key={effectiveTurf.id}
+                turf={effectiveTurf}
+                canManageSettings={effectivePermissions.canManageSettings}
+                canManageQrUpi={effectivePermissions.canManageQrUpi}
+                onSaved={(updatedTurf) => {
+                  setTurf(updatedTurf);
+                  void refreshAuthData();
+                }}
+              />
+            )}
+
+          {effectiveView === "team" &&
+            effectiveRole === "turf_admin" &&
+            effectivePermissions.canManageSubAdmins &&
+            effectiveTurf && (
+              <SubAdminManager
+                turfId={effectiveTurf.id}
+                turfName={effectiveTurf.name}
+              />
+            )}
+
+          {effectiveView === "profile" && (
+            <div className="px-4 sm:px-6 pt-6 pb-20">
+              <ProfileView />
+            </div>
+          )}
+        </main>
+
+        {reviewingBooking && effectiveTurf && (
           <ReviewModal
             booking={reviewingBooking}
+            turfId={effectiveTurf.id}
+            turfName={effectiveTurf.name}
+            adminPhone={effectiveTurf.adminDetails?.phone || ""}
+            courts={courts}
+            isAdmin={true}
+            canViewPayments={effectivePermissions.canViewPayments}
+            canManageBookings={effectivePermissions.canManageBookings}
             onClose={() => setReviewingBooking(null)}
             onUpdate={() => {
-              // The onSnapshot listener will handle the data refresh
               setReviewingBooking(null);
+              void Promise.all([refreshBookings(), loadAnalytics()]);
             }}
           />
         )}
 
-        {isModalOpen && (
-          <BookingModal
-            selectedSport={selectedSport}
-            setSelectedSport={setSelectedSport}
-            courts={sportCourts}
-            selectedCourtId={selectedCourtId || sportCourts[0]?.id || ""}
-            setSelectedCourtId={setSelectedCourtId}
-            newBookingStart={newBookingStart}
-            setNewBookingStart={setNewBookingStart}
-            newBookingEnd={newBookingEnd}
-            setNewBookingEnd={setNewBookingEnd}
-            onClose={() => setIsModalOpen(false)}
-            onConfirm={handleInitiateBooking}
-            existingBookings={allBookings.filter((b) => {
-              if (b.startTimestamp && b.endTimestamp) {
-                const gStart = new Date();
-                gStart.setHours(openHour, 0, 0, 0);
-                const gEnd = new Date();
-                gEnd.setHours(closeHour, 0, 0, 0);
-                return (
-                  b.endTimestamp > gStart.getTime() &&
-                  b.startTimestamp < gEnd.getTime()
-                );
-              }
-              return b.date === todayStr;
-            })}
-            reservationFee={advancePayment}
-            openHour={openHour}
-            closeHour={closeHour}
-            availableSports={availableSports}
-            isAdmin={true}
-            calculateAmount={(s, e, sp, court) => {
-              const hRate = getCourtHourlyRate(court, sp, {
-                cricket: priceCricket,
-                football: priceFootball,
-                badminton: priceBadminton,
-              });
-              const startH =
-                parseInt(s.split(":")[0]) + parseInt(s.split(":")[1]) / 60;
-              const rawEndH =
-                parseInt(e.split(":")[0]) + parseInt(e.split(":")[1]) / 60;
-              const endH = e === "00:00" && startH > 0 ? 24 : rawEndH;
-              return Math.max(0, (endH - startH) * hRate);
-            }}
-          />
-        )}
+        {isModalOpen &&
+          effectiveTurf &&
+          effectivePermissions.canManageBookings && (
+            <BookingModal
+              selectedSport={effectiveSelectedSport}
+              setSelectedSport={setSelectedSport}
+              courts={sportCourts}
+              selectedCourtId={selectedCourtId || sportCourts[0]?.id || ""}
+              setSelectedCourtId={setSelectedCourtId}
+              newBookingStart={newBookingStart}
+              setNewBookingStart={setNewBookingStart}
+              newBookingEnd={newBookingEnd}
+              setNewBookingEnd={setNewBookingEnd}
+              onClose={() => setIsModalOpen(false)}
+              onConfirm={handleInitiateBooking}
+              existingBookings={allBookings.filter(
+                (b) => b.date === selectedDate,
+              )}
+              reservationFee={effectiveTurf.paymentConfig.advancePaymentAmount}
+              pricingDefaults={effectiveTurf.pricingDefaults}
+              paymentConfig={effectiveTurf.paymentConfig}
+              openHour={openHour}
+              closeHour={closeHour}
+              availableSports={availableSports}
+              selectedDateStr={selectedDate}
+              timezone={timezone}
+              isAdmin={true}
+            />
+          )}
 
-        {isUpiConfirmOpen && (
-          <UpiConfirmModal
-            upiId={upiId}
-            saving={isUpdatingSettings}
-            onConfirmSave={performSaveSettings}
-            onCancel={() => setIsUpiConfirmOpen(false)}
-          />
-        )}
-
-        <AdminBottomNav view={view} setView={setView} />
+        <AdminBottomNav
+          view={effectiveView}
+          setView={setView}
+          allowedViews={allowedViews}
+        />
       </div>
     </div>
+  );
+}
+
+/**
+ * Multi-tenant Turf Admin & Sub-Admin Dashboard (`/admin`).
+ * Wraps `useSearchParams()` inside `<Suspense>` to satisfy Next.js App Router rules.
+ */
+export default function AdminDashboard() {
+  return (
+    <Suspense
+      fallback={
+        <div
+          role="status"
+          aria-label="Loading Turf Admin dashboard"
+          className="min-h-screen flex items-center justify-center bg-[#f8fafc] dark:bg-zinc-950"
+        >
+          <Loader2 className="w-10 h-10 text-lime-600 animate-spin" aria-hidden="true" />
+        </div>
+      }
+    >
+      <AdminDashboardContent />
+    </Suspense>
   );
 }

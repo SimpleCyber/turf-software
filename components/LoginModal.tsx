@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { X, Loader2, Chrome } from "lucide-react";
+import { useEffect, useState } from "react";
+import { X, Loader2 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 
 type LoginModalProps = {
@@ -9,10 +9,25 @@ type LoginModalProps = {
   onClose: () => void;
 };
 
+/**
+ * Accessible Google authentication modal (`role="dialog"`, Escape-key close,
+ * high-contrast labels, and 44px+ interactive touch targets).
+ */
 export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
   const { loginWithGoogle } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, onClose]);
 
   const handleGoogleLogin = async () => {
     setLoading(true);
@@ -20,8 +35,12 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
     try {
       await loginWithGoogle();
       onClose();
-    } catch (err: any) {
-      setError(err.message || "Failed to login with Google. Please try again.");
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Failed to login with Google. Please try again.";
+      setError(msg);
     } finally {
       setLoading(false);
     }
@@ -30,48 +49,68 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/70 backdrop-blur-md z-[100] flex items-center justify-center p-4">
-      <div className="bg-white dark:bg-zinc-950 w-full max-w-sm rounded-[40px] p-8 shadow-2xl relative overflow-hidden">
-        <div className="absolute top-0 left-0 w-full h-1 bg-lime-400 opacity-20" />
+    <div
+      className="fixed inset-0 bg-black/70 backdrop-blur-md z-[100] flex items-center justify-center p-4"
+      role="presentation"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="login-modal-title"
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white dark:bg-zinc-950 w-full max-w-sm rounded-[32px] p-6 sm:p-8 shadow-2xl relative overflow-hidden border border-zinc-200 dark:border-zinc-800"
+      >
+        <div className="absolute top-0 left-0 w-full h-1 bg-lime-500 opacity-30" />
 
-        <div className="flex justify-between items-center mb-8">
+        <div className="flex justify-between items-center mb-6">
           <div>
-            <h3 className="text-2xl font-black text-zinc-900 dark:text-white">
+            <h2
+              id="login-modal-title"
+              className="text-2xl font-black text-zinc-900 dark:text-white"
+            >
               Welcome
-            </h3>
-            <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">
-              Login to your account
+            </h2>
+            <p className="text-xs font-bold text-zinc-600 dark:text-zinc-300 uppercase tracking-wider mt-0.5">
+              Sign in to continue
             </p>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="bg-zinc-100 dark:bg-zinc-800 p-3 rounded-full hover:rotate-90 transition-transform"
+            aria-label="Close login modal"
+            className="min-h-[44px] min-w-[44px] bg-zinc-100 dark:bg-zinc-800 rounded-full flex items-center justify-center hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
           >
-            <X className="w-5 h-5 text-zinc-400" />
+            <X className="w-5 h-5 text-zinc-700 dark:text-zinc-200" />
           </button>
         </div>
 
         {error && (
-          <div className="mb-6 p-4 bg-red-50 dark:bg-red-900/20 rounded-2xl text-red-600 text-xs font-bold border border-red-100 dark:border-red-900/30">
+          <div
+            role="alert"
+            className="mb-5 p-3.5 bg-red-50 dark:bg-red-900/20 rounded-2xl text-red-700 dark:text-red-300 text-xs font-bold border border-red-200 dark:border-red-900/40"
+          >
             {error}
           </div>
         )}
 
-        <div className="space-y-6">
-          <p className="text-center text-sm text-zinc-500 font-medium px-4">
-            Join our community to book turfs and track your performance.
+        <div className="space-y-5">
+          <p className="text-center text-sm text-zinc-700 dark:text-zinc-300 font-medium px-2">
+            Sign in with Google to book turfs, manage your bookings, or list your
+            venue.
           </p>
 
           <button
+            type="button"
             onClick={handleGoogleLogin}
             disabled={loading}
-            className="w-full bg-white dark:bg-zinc-900 border-2 border-zinc-100 dark:border-zinc-800 hover:border-lime-400 dark:hover:border-lime-400 text-zinc-900 dark:text-white font-black py-5 rounded-[24px] shadow-sm flex items-center justify-center gap-3 active:scale-95 transition-all text-lg group"
+            className="w-full min-h-[52px] bg-white dark:bg-zinc-900 border-2 border-zinc-200 dark:border-zinc-700 hover:border-lime-500 dark:hover:border-lime-400 text-zinc-900 dark:text-white font-black py-4 rounded-[20px] shadow-sm flex items-center justify-center gap-3 active:scale-95 transition-all text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 disabled:opacity-60"
           >
             {loading ? (
-              <Loader2 className="w-6 h-6 animate-spin" />
+              <Loader2 className="w-5 h-5 animate-spin" />
             ) : (
               <>
-                <div className="w-6 h-6 flex items-center justify-center">
+                <div className="w-5 h-5 flex items-center justify-center" aria-hidden="true">
                   <svg viewBox="0 0 24 24" className="w-5 h-5">
                     <path
                       d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -91,13 +130,13 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
                     />
                   </svg>
                 </div>
-                Login with Google
+                <span>Continue with Google</span>
               </>
             )}
           </button>
 
-          <p className="text-[10px] text-center font-bold text-zinc-400 uppercase tracking-widest">
-            1-Tap Secure Login
+          <p className="text-xs text-center font-bold text-zinc-600 dark:text-zinc-300 uppercase tracking-wider">
+            1-Tap Secure Sign-In
           </p>
         </div>
       </div>

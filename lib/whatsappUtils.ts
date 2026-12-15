@@ -1,69 +1,88 @@
-import { Booking } from "@/app/types";
+import type { Booking } from "@/app/types";
 
+export interface WhatsAppTurfContext {
+  turfName?: string;
+  turfPhone?: string;
+  courtName?: string;
+}
+
+/**
+ * Formats a fractional hour (`0..24`, e.g. `17.5`) into 12-hour `h:mm AM/PM`.
+ */
 export function formatTime(hour: number): string {
-  const h = Math.floor(hour);
-  const m = Math.round((hour - h) * 60);
+  const normalized = ((hour % 24) + 24) % 24;
+  const h = Math.floor(normalized);
+  const m = Math.round((normalized - h) * 60);
   const ampm = h >= 12 ? "PM" : "AM";
   const displayH = h % 12 || 12;
   const displayM = m.toString().padStart(2, "0");
   return `${displayH}:${displayM} ${ampm}`;
 }
 
+/**
+ * Generates an `api.whatsapp.com` deep link for a 10-digit Indian or E.164 phone number.
+ */
 export function generateWhatsAppLink(phone: string, message: string): string {
-  // Clean phone number (remove non-digits, add country code if missing)
   let cleanPhone = phone.replace(/\D/g, "");
   if (cleanPhone.length === 10) {
     cleanPhone = `91${cleanPhone}`;
   }
-  // Using api.whatsapp.com instead of wa.me as it often has better compatibility
-  // with complex encoded strings (like emojis) across different OS/Apps
   return `https://api.whatsapp.com/send?phone=${cleanPhone}&text=${encodeURIComponent(message)}`;
 }
 
 function capitalize(s: string): string {
+  if (!s) return "";
   return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
 }
 
-export function getAdminRequestMessage(booking: Booking): string {
+/**
+ * Builds the player-to-turf WhatsApp booking request message using the tenant's dynamic turf name.
+ */
+export function getAdminRequestMessage(
+  booking: Booking,
+  context: WhatsAppTurfContext = {},
+): string {
+  const turfLabel =
+    context.turfName?.trim() || booking.turfName?.trim() || "Turf";
+  const courtLabel = context.courtName?.trim() || booking.courtId || "";
   const timeRange = `${formatTime(booking.startTime)} – ${formatTime(booking.endTime)}`;
-  return `Hi 👋
+
+  return `Hi ${turfLabel} 👋
 
 I’ve requested a booking:
-Sport: ${capitalize(booking.sport)}
-${booking.court ? `Court: ${booking.court}` : ""}
+Sport: ${capitalize(String(booking.sport))}
+${courtLabel ? `Court: ${courtLabel}\n` : ""}Date: ${booking.date}
 Time: ${timeRange}
-Name: ${booking.userName || "User"}
+Name: ${booking.userName || "Player"}
 Phone: ${booking.userPhone || "N/A"}
 
 Payment done. Please confirm.`;
 }
 
+/**
+ * Builds the turf-admin-to-player WhatsApp confirmation/rejection message using the dynamic turf name.
+ */
 export function getUserNotificationMessage(
   booking: Booking,
   isConfirmed: boolean,
+  context: WhatsAppTurfContext = {},
 ): string {
+  const turfLabel =
+    context.turfName?.trim() || booking.turfName?.trim() || "Turf";
   const timeRange = `${formatTime(booking.startTime)} – ${formatTime(booking.endTime)}`;
-  const sportEmoji = booking.sport.toUpperCase().includes("BADMINTON")
+  const sportEmoji = String(booking.sport).toUpperCase().includes("BADMINTON")
     ? "🏸"
     : "⚽";
   const statusEmoji = isConfirmed ? "CONFIRMED ✅" : "REJECTED ❌";
-
-  // Arrival time is 10 mins after start if we assume start is arrival,
-  // but the user said "arrive by 6:10 PM" for a 6:00 slot.
-  // Actually usually you arrive early, but I'll follow the user's "arrive by 6:10 PM" logic
-  // which might mean "arrive shortly after or exactly by".
-  // Actually "arrive by 6:10" for a 6pm start is strange, maybe they meant "be there at least 10 mins early"?
-  // User example: "6:00 – 7:00 PM ... Please arrive by 6:10 PM."
-  // I'll just add 10 mins to start time as requested.
   const arrivalTime = formatTime(booking.startTime + 10 / 60);
 
   return `Hi ${booking.userName || "there"} 👋
 
-Your slot for ${capitalize(booking.sport)} ${sportEmoji}
-🕕 ${timeRange} 
-📍 Satav Turf
+Your slot for ${capitalize(String(booking.sport))} ${sportEmoji}
+🕕 ${timeRange}
+📍 ${turfLabel}
 
 is ${statusEmoji}
 
-${isConfirmed ? `Please arrive by ${arrivalTime}.\n` : ""}– Satav Turf`;
+${isConfirmed ? `Please arrive by ${arrivalTime}.\n` : ""}– ${turfLabel}`;
 }

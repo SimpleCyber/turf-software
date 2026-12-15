@@ -9,6 +9,9 @@ interface LazyImageProps {
   className?: string;
 }
 
+/**
+ * Lightweight progressive image wrapper with accessible loading state.
+ */
 export default function LazyImage({
   src,
   alt,
@@ -17,12 +20,16 @@ export default function LazyImage({
   const [loading, setLoading] = useState(true);
 
   return (
-    <div className={`relative ${className}`}>
+    <div className={`relative overflow-hidden ${className}`}>
       {loading && (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/5 dark:bg-white/5 animate-pulse">
-          <Loader2 className="w-1/3 h-1/3 text-zinc-400 animate-spin" />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 flex items-center justify-center bg-black/5 dark:bg-white/5 animate-pulse"
+        >
+          <Loader2 className="w-1/3 h-1/3 text-zinc-500 animate-spin" />
         </div>
       )}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={src}
         alt={alt}
