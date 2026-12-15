@@ -131,15 +131,20 @@ export default function TurfBookingPage() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    const sportParam = params.get("sport");
-    const calParam = params.get("cal");
-    const dateParam = params.get("date");
-    if (sportParam) setSelectedSportState(sportParam);
-    if (calParam === "1") setShowCalendarState(true);
-    if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
-      setSelectedDate(dateParam);
-    }
+    const syncFromUrl = () => {
+      const params = new URLSearchParams(window.location.search);
+      const sportParam = params.get("sport");
+      const calParam = params.get("cal");
+      const dateParam = params.get("date");
+      if (sportParam) setSelectedSportState(sportParam);
+      setShowCalendarState(calParam === "1");
+      if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
+        setSelectedDate(dateParam);
+      }
+    };
+    syncFromUrl();
+    window.addEventListener("popstate", syncFromUrl);
+    return () => window.removeEventListener("popstate", syncFromUrl);
   }, []);
 
   const setSelectedSport = (nextSport: string) => {
@@ -147,21 +152,32 @@ export default function TurfBookingPage() {
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
       url.searchParams.set("sport", nextSport);
-      window.history.replaceState({}, "", url.toString());
+      window.history.replaceState(window.history.state, "", url.toString());
     }
   };
 
   const setShowCalendar = (open: boolean) => {
-    setShowCalendarState(open);
+    if (open === showCalendar) return;
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
       if (open) {
         url.searchParams.set("cal", "1");
-      } else {
-        url.searchParams.delete("cal");
+        window.history.pushState(
+          { ...(window.history.state ?? {}), turfCal: true },
+          "",
+          url.toString(),
+        );
+        setShowCalendarState(true);
+        return;
       }
-      window.history.replaceState({}, "", url.toString());
+      if ((window.history.state as { turfCal?: boolean } | null)?.turfCal) {
+        window.history.back();
+        return;
+      }
+      url.searchParams.delete("cal");
+      window.history.replaceState(window.history.state, "", url.toString());
     }
+    setShowCalendarState(open);
   };
   const [selectedDate, setSelectedDate] = useState<string>(() =>
     getTurfDateString(new Date(), "Asia/Kolkata"),

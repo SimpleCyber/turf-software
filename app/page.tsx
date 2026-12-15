@@ -94,27 +94,42 @@ export default function HomePage() {
   const [view, setViewState] = useState<"home" | "history" | "profile">("home");
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
 
-  // Sync initial tab from ?view=history|profile and persist across refresh
+  // Sync initial tab from ?view=history|profile and handle browser swipe/back
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const v = new URLSearchParams(window.location.search).get("view");
-    if (v === "history" || v === "profile") {
-      setViewState(v);
-    }
+    const syncFromUrl = () => {
+      const v = new URLSearchParams(window.location.search).get("view");
+      if (v === "history" || v === "profile") {
+        setViewState(v);
+      } else {
+        setViewState("home");
+      }
+    };
+    syncFromUrl();
+    window.addEventListener("popstate", syncFromUrl);
+    return () => window.removeEventListener("popstate", syncFromUrl);
   }, []);
 
-  const setView = useCallback((nextView: "home" | "history" | "profile") => {
-    setViewState(nextView);
-    if (typeof window !== "undefined") {
-      const url = new URL(window.location.href);
-      if (nextView === "home") {
-        url.searchParams.delete("view");
-      } else {
-        url.searchParams.set("view", nextView);
+  const setView = useCallback(
+    (nextView: "home" | "history" | "profile") => {
+      if (nextView === view) return;
+      setViewState(nextView);
+      if (typeof window !== "undefined") {
+        const url = new URL(window.location.href);
+        if (nextView === "home") {
+          url.searchParams.delete("view");
+        } else {
+          url.searchParams.set("view", nextView);
+        }
+        window.history.pushState(
+          { ...(window.history.state ?? {}), homeView: nextView },
+          "",
+          url.toString(),
+        );
       }
-      window.history.replaceState({}, "", url.toString());
-    }
-  }, []);
+    },
+    [view],
+  );
 
   // Directly open Super Admin or Turf Admin portal when signed in with an admin account
   useEffect(() => {
