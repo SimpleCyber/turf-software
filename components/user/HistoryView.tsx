@@ -58,7 +58,16 @@ export default function HistoryView({
         My Bookings
       </h1>
 
-      {!isSignedIn ? (
+      {loading ? (
+        <div className="space-y-4" aria-busy="true">
+          {[1, 2, 3].map((i) => (
+            <div
+              key={i}
+              className="h-20 rounded-2xl bg-zinc-200 dark:bg-zinc-800 animate-pulse"
+            />
+          ))}
+        </div>
+      ) : !isSignedIn ? (
         <div className="bg-white dark:bg-zinc-900 rounded-[28px] p-8 border border-zinc-200 dark:border-zinc-800 text-center space-y-4">
           <Clock
             className="w-12 h-12 mx-auto text-zinc-500 dark:text-zinc-400"
@@ -82,15 +91,6 @@ export default function HistoryView({
               Sign In with Google
             </button>
           )}
-        </div>
-      ) : loading ? (
-        <div className="space-y-4" aria-busy="true">
-          {[1, 2, 3].map((i) => (
-            <div
-              key={i}
-              className="h-32 rounded-[28px] bg-zinc-200 dark:bg-zinc-800 animate-pulse"
-            />
-          ))}
         </div>
       ) : error ? (
         <div

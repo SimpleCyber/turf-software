@@ -62,7 +62,7 @@ export default function ReviewModal({
   onClose,
   onUpdate,
 }: ReviewModalProps) {
-  const { user } = useAuth();
+  const { user, userData } = useAuth();
   const [payment, setPayment] = useState<BookingPaymentProof | null>(null);
   const [loading, setLoading] = useState(
     Boolean(isAdmin && canViewPayments && (turfId || booking.turfId)),
@@ -293,18 +293,25 @@ export default function ReviewModal({
         <div className="flex justify-between items-center mb-4 gap-3">
           <div className="flex items-center gap-3 min-w-0">
             {!isOtherUserBooking &&
-              (booking.userPhotoUrl ? (
-                /* eslint-disable-next-line @next/next/no-img-element */
-                <img
-                  src={booking.userPhotoUrl}
-                  alt={booking.userName || "Player"}
-                  className="w-10 h-10 rounded-full object-cover border border-zinc-200 dark:border-zinc-700 shrink-0"
-                />
-              ) : (
-                <div className="w-10 h-10 rounded-full bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center text-sm font-black text-zinc-700 dark:text-zinc-200 shrink-0 uppercase">
-                  {(booking.userName || booking.userPhone || "U").charAt(0)}
-                </div>
-              ))}
+              (() => {
+                const resolvedUserPhoto =
+                  booking.userPhotoUrl ||
+                  (user?.uid && booking.userId === user.uid
+                    ? userData?.photoURL || user.photoURL || undefined
+                    : undefined);
+                return resolvedUserPhoto ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={resolvedUserPhoto}
+                    alt={booking.userName || "Player"}
+                    className="w-10 h-10 rounded-full object-cover border border-zinc-200 dark:border-zinc-700 shrink-0"
+                  />
+                ) : (
+                  <div className="w-10 h-10 rounded-full bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center text-sm font-black text-zinc-700 dark:text-zinc-200 shrink-0 uppercase">
+                    {(booking.userName || booking.userPhone || "U").charAt(0)}
+                  </div>
+                );
+              })()}
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <h2

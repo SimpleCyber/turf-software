@@ -295,7 +295,7 @@ export default function HomePage() {
           <HistoryView
             bookings={historyBookings}
             isSignedIn={Boolean(user)}
-            loading={historyLoading}
+            loading={authLoading || historyLoading}
             loadingMore={historyLoadingMore}
             hasMore={Boolean(historyCursor)}
             error={historyError}
