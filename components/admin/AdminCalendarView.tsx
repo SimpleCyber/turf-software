@@ -8,6 +8,7 @@ const SPORT_META: Record<string, { label: string; emoji: string }> = {
   FOOTBALL: { label: "Football", emoji: "⚽" },
   CRICKET: { label: "Cricket", emoji: "🏏" },
   BADMINTON: { label: "Badminton", emoji: "🏸" },
+  "SWIMMING POOL": { label: "Swimming Pool", emoji: "🏊" },
 };
 
 interface AdminCalendarViewProps {
@@ -94,43 +95,45 @@ export default function AdminCalendarView({
             </p>
           </div>
 
-          <div
-            role="group"
-            aria-label="Filter calendar by sport"
-            className="flex gap-2"
-          >
-            {availableSports.map((sport) => {
-              const upper = sport.toUpperCase();
-              const meta = SPORT_META[upper] ?? {
-                label: upper.charAt(0) + upper.slice(1).toLowerCase(),
-                emoji: "🏅",
-              };
-              const isSelected = selectedSport.toUpperCase() === upper;
-              const pending = getPendingCount(upper);
-              return (
-                <button
-                  key={upper}
-                  type="button"
-                  title={meta.label}
-                  aria-pressed={isSelected}
-                  aria-label={`${meta.label}${pending > 0 ? ` (${pending} pending)` : ""}`}
-                  onClick={() => setSelectedSport(meta.label)}
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center shadow-sm text-lg relative transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 ${
-                    isSelected
-                      ? "bg-[#d9f99d]"
-                      : "bg-zinc-100 dark:bg-zinc-900"
-                  }`}
-                >
-                  <span aria-hidden="true">{meta.emoji}</span>
-                  {pending > 0 && (
-                    <span className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-[10px] font-black rounded-full flex items-center justify-center border-2 border-white dark:border-zinc-950 animate-pulse">
-                      {pending}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
+          {availableSports.length > 0 && (
+            <div
+              role="group"
+              aria-label="Filter calendar by sport"
+              className="flex gap-2"
+            >
+              {availableSports.map((sport) => {
+                const upper = sport.toUpperCase();
+                const meta = SPORT_META[upper] ?? {
+                  label: upper.charAt(0) + upper.slice(1).toLowerCase(),
+                  emoji: "🏅",
+                };
+                const isSelected = selectedSport.toUpperCase() === upper;
+                const pending = getPendingCount(upper);
+                return (
+                  <button
+                    key={upper}
+                    type="button"
+                    title={meta.label}
+                    aria-pressed={isSelected}
+                    aria-label={`${meta.label}${pending > 0 ? ` (${pending} pending)` : ""}`}
+                    onClick={() => setSelectedSport(meta.label)}
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center shadow-sm text-lg relative transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 ${
+                      isSelected
+                        ? "bg-[#d9f99d]"
+                        : "bg-zinc-100 dark:bg-zinc-900"
+                    }`}
+                  >
+                    <span aria-hidden="true">{meta.emoji}</span>
+                    {pending > 0 && (
+                      <span className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-[10px] font-black rounded-full flex items-center justify-center border-2 border-white dark:border-zinc-950 animate-pulse">
+                        {pending}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Ahead Date Selector */}

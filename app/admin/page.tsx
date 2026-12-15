@@ -492,16 +492,14 @@ function AdminDashboardContent() {
   }, [loadAnalytics]);
 
   const availableSports = useMemo(() => {
-    const fromCourts = Array.from(
+    return Array.from(
       new Set(
         courts
           .filter((c) => c.isActive)
           .flatMap((c) => c.allowedSports || []),
       ),
     );
-    if (fromCourts.length > 0) return fromCourts;
-    return effectiveTurf?.availableSports ?? ["FOOTBALL"];
-  }, [courts, effectiveTurf?.availableSports]);
+  }, [courts]);
 
   const effectiveSelectedSport = useMemo(() => {
     if (
@@ -509,11 +507,16 @@ function AdminDashboardContent() {
       !availableSports.includes(selectedSport.toUpperCase() as SportType)
     ) {
       const first = availableSports[0];
-      return first === "BADMINTON"
+      const upper = first.toUpperCase();
+      return upper === "BADMINTON"
         ? "Badminton"
-        : first === "CRICKET"
+        : upper === "CRICKET"
           ? "Cricket"
-          : "Football";
+          : upper === "FOOTBALL"
+            ? "Football"
+            : upper === "SWIMMING POOL"
+              ? "Swimming Pool"
+              : first.charAt(0) + first.slice(1).toLowerCase();
     }
     return selectedSport;
   }, [availableSports, selectedSport]);

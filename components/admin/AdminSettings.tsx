@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowLeft,
@@ -121,6 +121,43 @@ export default function AdminSettings({
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const qrInputRef = useRef<HTMLInputElement>(null);
+  const pushedHistoryRef = useRef(false);
+
+  const openSection = useCallback((section: SettingsSection) => {
+    setError(null);
+    setSuccessMsg(null);
+    if (typeof window !== "undefined") {
+      window.history.pushState(
+        { ...(window.history.state ?? {}), adminSettingsSection: section },
+        "",
+      );
+      pushedHistoryRef.current = true;
+    }
+    setActiveSection(section);
+  }, []);
+
+  const closeSection = useCallback(() => {
+    if (pushedHistoryRef.current && typeof window !== "undefined") {
+      pushedHistoryRef.current = false;
+      window.history.back();
+      return;
+    }
+    setActiveSection(null);
+    setError(null);
+    setSuccessMsg(null);
+  }, []);
+
+  useEffect(() => {
+    if (activeSection === null || typeof window === "undefined") return;
+    const handlePopState = () => {
+      pushedHistoryRef.current = false;
+      setActiveSection(null);
+      setError(null);
+      setSuccessMsg(null);
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, [activeSection]);
 
   const mergeFacilities = (current: string[], raw: string): string[] => {
     const incoming = raw
@@ -547,11 +584,7 @@ export default function AdminSettings({
         <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={() => {
-              setActiveSection(null);
-              setError(null);
-              setSuccessMsg(null);
-            }}
+            onClick={closeSection}
             aria-label="Back to settings"
             className="w-10 h-10 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-900 dark:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors shrink-0"
           >
@@ -597,11 +630,7 @@ export default function AdminSettings({
                     <button
                       key={item.id}
                       type="button"
-                      onClick={() => {
-                        setError(null);
-                        setSuccessMsg(null);
-                        setActiveSection(item.id);
-                      }}
+                      onClick={() => openSection(item.id)}
                       className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-zinc-50 dark:hover:bg-zinc-800/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-lime-600"
                     >
                       <div className="flex items-center gap-3.5 min-w-0">

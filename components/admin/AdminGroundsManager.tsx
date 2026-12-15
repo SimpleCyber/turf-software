@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -106,6 +106,7 @@ export default function AdminGroundsManager({
 
   // Turf-level custom sports, advance fee, and photos synced alongside court creation
   const [customSportInput, setCustomSportInput] = useState("");
+  const [showInlineSportInput, setShowInlineSportInput] = useState(false);
   const [customSports, setCustomSports] = useState<SportType[]>([]);
   const [advancePayment, setAdvancePayment] = useState(
     turf?.paymentConfig?.advancePaymentAmount ?? 0,
@@ -118,6 +119,46 @@ export default function AdminGroundsManager({
     "courts" | "add" | "sports" | "photos" | null
   >(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
+  const pushedHistoryRef = useRef(false);
+
+  const openSection = useCallback(
+    (section: "courts" | "add" | "sports" | "photos") => {
+      setError("");
+      setTurfConfigMsg(null);
+      if (typeof window !== "undefined") {
+        window.history.pushState(
+          { ...(window.history.state ?? {}), adminGroundsSection: section },
+          "",
+        );
+        pushedHistoryRef.current = true;
+      }
+      setActiveSection(section);
+    },
+    [],
+  );
+
+  const closeSection = useCallback(() => {
+    if (pushedHistoryRef.current && typeof window !== "undefined") {
+      pushedHistoryRef.current = false;
+      window.history.back();
+      return;
+    }
+    setActiveSection(null);
+    setError("");
+    setTurfConfigMsg(null);
+  }, []);
+
+  useEffect(() => {
+    if (activeSection === null || typeof window === "undefined") return;
+    const handlePopState = () => {
+      pushedHistoryRef.current = false;
+      setActiveSection(null);
+      setError("");
+      setTurfConfigMsg(null);
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, [activeSection]);
 
   useEffect(() => {
     if (!turf) return;
@@ -159,10 +200,9 @@ export default function AdminGroundsManager({
     ) {
       setCustomSports((prev) => [...prev, normalized]);
     }
-    if (!selectedSports.includes(normalized)) {
-      setSelectedSports((prev) => [...prev, normalized]);
-    }
+    setSelectedSports([normalized]);
     setCustomSportInput("");
+    setShowInlineSportInput(false);
   };
 
   const handleGalleryUpload = async (
@@ -249,14 +289,8 @@ export default function AdminGroundsManager({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [confirmDelete, busyId]);
 
-  const toggleSportGroup = (sportsToToggle: SportType[]) => {
-    setSelectedSports((prev) => {
-      const allSelected = sportsToToggle.every((s) => prev.includes(s));
-      if (allSelected) {
-        return prev.filter((s) => !sportsToToggle.includes(s));
-      }
-      return Array.from(new Set([...prev, ...sportsToToggle]));
-    });
+  const selectSportGroup = (sportsToSelect: SportType[]) => {
+    setSelectedSports([...sportsToSelect]);
   };
 
   const resolveCourtType = (sports: SportType[]): CourtType => {
@@ -528,11 +562,7 @@ export default function AdminGroundsManager({
         <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={() => {
-              setActiveSection(null);
-              setError("");
-              setTurfConfigMsg(null);
-            }}
+            onClick={closeSection}
             aria-label="Back to grounds and courts"
             className="w-10 h-10 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-900 dark:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors shrink-0"
           >
@@ -574,11 +604,7 @@ export default function AdminGroundsManager({
               <button
                 key={item.id}
                 type="button"
-                onClick={() => {
-                  setError("");
-                  setTurfConfigMsg(null);
-                  setActiveSection(item.id);
-                }}
+                onClick={() => openSection(item.id)}
                 className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-zinc-50 dark:hover:bg-zinc-800/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-lime-600"
               >
                 <div className="flex items-center gap-3.5 min-w-0">
@@ -663,19 +689,19 @@ export default function AdminGroundsManager({
 
           <fieldset className="space-y-2.5">
             <legend className="text-xs font-bold text-zinc-700 dark:text-zinc-300">
-              Supported Sports
+              Sport Type (select one)
             </legend>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 items-center">
               {allSportOptions.map((opt) => {
-                const active = opt.sports.every((s) =>
-                  selectedSports.includes(s),
-                );
+                const active =
+                  opt.sports.length === selectedSports.length &&
+                  opt.sports.every((s) => selectedSports.includes(s));
                 return (
                   <button
                     key={opt.key}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => toggleSportGroup(opt.sports)}
+                    onClick={() => selectSportGroup(opt.sports)}
                     className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 ${
                       active
                         ? "bg-[#d9f99d] border-lime-500 text-zinc-950"
@@ -687,7 +713,43 @@ export default function AdminGroundsManager({
                   </button>
                 );
               })}
+
+              <button
+                type="button"
+                onClick={() => setShowInlineSportInput((prev) => !prev)}
+                aria-label="Add separate sport"
+                title="Add separate sport"
+                className="min-w-[44px] min-h-[44px] px-3 rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 hover:border-lime-500 flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
+              >
+                <Plus className="w-4 h-4" aria-hidden="true" />
+              </button>
             </div>
+
+            {showInlineSportInput && (
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <input
+                  type="text"
+                  value={customSportInput}
+                  onChange={(e) => setCustomSportInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleAddCustomSport();
+                    }
+                  }}
+                  placeholder="Enter sport (e.g. Pickleball, Volleyball)"
+                  className="min-h-[40px] flex-1 min-w-[180px] max-w-xs px-3.5 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-bold text-zinc-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddCustomSport}
+                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-black inline-flex items-center gap-1"
+                >
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Add</span>
+                </button>
+              </div>
+            )}
           </fieldset>
 
           <button
