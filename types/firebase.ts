@@ -413,10 +413,33 @@ export interface SuperAdminTurfSummary {
   name: string;
   slug: string;
   city: string;
+  state?: string;
+  address?: string;
   courtCount: number;
   status: TurfStatus;
   subscriptionStatus: SubscriptionStatus;
   currentPeriodEnd: number | null;
+  trialEndsAt?: number | null;
+  dodoSubscriptionId?: string | null;
+  dodoCustomerId?: string | null;
   ownerEmail: string;
+  ownerPhone?: string;
+  upiId?: string;
+  advancePaymentAmount?: number;
+  availableSports?: SportType[];
+  facilities?: string[];
+  openHour?: number;
+  closeHour?: number;
+  timezone?: string;
+  createdAt: number;
+}
+
+export interface SuperAdminUserSummary {
+  uid: string;
+  name: string;
+  email: string;
+  phone: string;
+  photoURL?: string;
+  role: string;
   createdAt: number;
 }

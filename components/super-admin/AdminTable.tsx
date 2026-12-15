@@ -14,6 +14,7 @@ interface AdminTableProps {
   loadingMore: boolean;
   hasMore: boolean;
   onLoadMore: () => void;
+  onSelectTurf?: (turf: SuperAdminTurfSummary) => void;
 }
 
 function formatDate(ms: number | null | undefined): string {
@@ -63,6 +64,7 @@ export default function AdminTable({
   loadingMore,
   hasMore,
   onLoadMore,
+  onSelectTurf,
 }: AdminTableProps) {
   return (
     <section
@@ -174,19 +176,30 @@ export default function AdminTable({
                     </dd>
                   </div>
                 </dl>
-                <div className="flex items-center justify-between pt-1 border-t border-zinc-200 dark:border-zinc-800">
+                <div className="flex items-center justify-between pt-1 border-t border-zinc-200 dark:border-zinc-800 gap-2">
                   <span className="text-[11px] font-medium text-zinc-600 dark:text-zinc-300">
                     Created {formatDate(turf.createdAt)}
                   </span>
-                  {turf.status === "published" && (
-                    <Link
-                      href={`/t/${turf.slug}`}
-                      className="min-h-[44px] inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-xs font-black text-lime-800 dark:text-lime-300"
-                    >
-                      <span>View</span>
-                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                    </Link>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {onSelectTurf && (
+                      <button
+                        type="button"
+                        onClick={() => onSelectTurf(turf)}
+                        className="min-h-[40px] px-3 py-1.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-black"
+                      >
+                        Details
+                      </button>
+                    )}
+                    {turf.status === "published" && (
+                      <Link
+                        href={`/t/${turf.slug}`}
+                        className="min-h-[40px] inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-xs font-black text-lime-800 dark:text-lime-300"
+                      >
+                        <span>View</span>
+                        <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                      </Link>
+                    )}
+                  </div>
                 </div>
               </article>
             ))}
@@ -277,10 +290,28 @@ export default function AdminTable({
                       {formatDate(turf.currentPeriodEnd)}
                     </td>
                     <td className="py-4 px-3 font-medium text-zinc-700 dark:text-zinc-300">
-                      {turf.ownerEmail || "—"}
+                      <p className="truncate max-w-[180px]">
+                        {turf.ownerEmail || "—"}
+                      </p>
+                      {turf.ownerPhone && (
+                        <p className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+                          {turf.ownerPhone}
+                        </p>
+                      )}
                     </td>
                     <td className="py-4 pl-3 text-right font-medium text-zinc-700 dark:text-zinc-300 whitespace-nowrap">
-                      {formatDate(turf.createdAt)}
+                      <div className="inline-flex items-center gap-2">
+                        <span>{formatDate(turf.createdAt)}</span>
+                        {onSelectTurf && (
+                          <button
+                            type="button"
+                            onClick={() => onSelectTurf(turf)}
+                            className="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-[11px] font-black text-zinc-900 dark:text-white"
+                          >
+                            Inspect
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}

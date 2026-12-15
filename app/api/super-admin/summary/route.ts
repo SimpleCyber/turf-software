@@ -1,3 +1,4 @@
+import { Timestamp } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
 import { requireAdminDb } from "@/lib/firebase-admin";
 import { requireAuth } from "@/lib/server/auth";
@@ -27,6 +28,8 @@ export async function GET(request: Request) {
 
     const db = requireAdminDb();
     const turfsCol = db.collection("turfs");
+    const usersCol = db.collection("users");
+    const nowTs = Timestamp.now();
 
     const [
       totalSnap,
@@ -34,12 +37,16 @@ export async function GET(request: Request) {
       unpublishedSnap,
       suspendedSnap,
       activeSubSnap,
+      activeTrialSnap,
+      totalUsersSnap,
     ] = await Promise.all([
       turfsCol.count().get(),
       turfsCol.where("status", "==", "published").count().get(),
       turfsCol.where("status", "==", "unpublished").count().get(),
       turfsCol.where("status", "==", "suspended").count().get(),
       turfsCol.where("subscription.status", "==", "active").count().get(),
+      turfsCol.where("subscription.trialEndsAt", ">", nowTs).count().get(),
+      usersCol.count().get(),
     ]);
 
     return NextResponse.json({
@@ -48,6 +55,8 @@ export async function GET(request: Request) {
       unpublishedTurfs: unpublishedSnap.data().count,
       suspendedTurfs: suspendedSnap.data().count,
       activeSubscriptions: activeSubSnap.data().count,
+      activeTrials: activeTrialSnap.data().count,
+      totalUsers: totalUsersSnap.data().count,
     });
   } catch (error) {
     return toErrorResponse(error);

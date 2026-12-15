@@ -82,13 +82,28 @@ export async function GET(request: Request) {
         name: turf.name,
         slug: turf.slug,
         city: turf.location?.city ?? "",
+        state: turf.location?.state ?? "",
+        address: turf.location?.address ?? "",
         courtCount: turf.courtCount ?? 0,
         status: turf.status,
         subscriptionStatus: turf.subscription?.status ?? "inactive",
         currentPeriodEnd: turf.subscription?.currentPeriodEnd
           ? timestampToMillis(turf.subscription.currentPeriodEnd)
           : null,
+        trialEndsAt: turf.subscription?.trialEndsAt
+          ? timestampToMillis(turf.subscription.trialEndsAt)
+          : null,
+        dodoSubscriptionId: turf.subscription?.subscriptionId ?? null,
+        dodoCustomerId: turf.subscription?.customerId ?? null,
         ownerEmail: turf.adminDetails?.email ?? "",
+        ownerPhone: turf.adminDetails?.phone ?? "",
+        upiId: turf.paymentConfig?.upiId ?? "",
+        advancePaymentAmount: turf.paymentConfig?.advancePaymentAmount ?? 0,
+        availableSports: turf.availableSports ?? [],
+        facilities: turf.facilities ?? [],
+        openHour: turf.operatingHours?.openHour,
+        closeHour: turf.operatingHours?.closeHour,
+        timezone: turf.timezone ?? "Asia/Kolkata",
         createdAt: timestampToMillis(turf.createdAt),
       };
     });

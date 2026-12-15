@@ -1,5 +1,9 @@
 import { apiGet } from "@/services/apiClient";
-import type { SuperAdminTurfSummary, TurfStatus } from "@/types/firebase";
+import type {
+  SuperAdminTurfSummary,
+  SuperAdminUserSummary,
+  TurfStatus,
+} from "@/types/firebase";
 
 export interface SuperAdminSummaryResponse {
   totalTurfs: number;
@@ -7,10 +11,17 @@ export interface SuperAdminSummaryResponse {
   unpublishedTurfs: number;
   suspendedTurfs: number;
   activeSubscriptions: number;
+  activeTrials?: number;
+  totalUsers?: number;
 }
 
 export interface SuperAdminTurfsPageResponse {
   turfs: SuperAdminTurfSummary[];
+  nextCursor: string | null;
+}
+
+export interface SuperAdminUsersPageResponse {
+  users: SuperAdminUserSummary[];
   nextCursor: string | null;
 }
 
@@ -48,6 +59,28 @@ export async function getSuperAdminTurfs(options: {
   const query = params.toString();
   return apiGet<SuperAdminTurfsPageResponse>(
     `/api/super-admin/turfs${query ? `?${query}` : ""}`,
+    { requireAuth: true },
+  );
+}
+
+/**
+ * Strictly read-only paginated platform user directory (`GET /api/super-admin/users`).
+ */
+export async function getSuperAdminUsers(options: {
+  limit?: number;
+  cursor?: string | null;
+} = {}): Promise<SuperAdminUsersPageResponse> {
+  const params = new URLSearchParams();
+  if (options.limit !== undefined) {
+    params.set("limit", String(options.limit));
+  }
+  if (options.cursor) {
+    params.set("cursor", options.cursor);
+  }
+
+  const query = params.toString();
+  return apiGet<SuperAdminUsersPageResponse>(
+    `/api/super-admin/users${query ? `?${query}` : ""}`,
     { requireAuth: true },
   );
 }
