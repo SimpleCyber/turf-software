@@ -193,16 +193,18 @@ export function toPublicTurfProjection(
  */
 export function serializeBooking(
   booking: Booking,
-  extra?: { turfName?: string; turfSlug?: string },
+  extra?: { turfName?: string; turfSlug?: string; courtName?: string },
 ): SerializedBooking {
   return {
     id: booking.id,
     turfId: booking.turfId,
     ...(extra?.turfName ? { turfName: extra.turfName } : {}),
     ...(extra?.turfSlug ? { turfSlug: extra.turfSlug } : {}),
+    ...(extra?.courtName ? { courtName: extra.courtName } : {}),
     userId: booking.userId,
     userName: booking.userName,
     userPhone: booking.userPhone,
+    ...(booking.userPhotoUrl ? { userPhotoUrl: booking.userPhotoUrl } : {}),
     courtId: booking.courtId,
     sport: booking.sport,
     date: booking.date,

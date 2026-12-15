@@ -328,26 +328,16 @@ export default function AdminSettings({
                   />
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="settings-timezone"
-                    className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1"
-                  >
-                    Timezone
-                  </label>
-                  <select
-                    id="settings-timezone"
-                    value={timezone}
-                    onChange={(e) => setTimezone(e.target.value)}
-                    className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-sm font-bold text-zinc-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
-                  >
-                    {TIMEZONE_OPTIONS.map((tz) => (
-                      <option key={tz} value={tz}>
-                        {tz}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <HourSelect
+                  id="settings-timezone"
+                  label="Timezone"
+                  value={timezone}
+                  options={TIMEZONE_OPTIONS.map((tz) => ({
+                    value: tz,
+                    label: tz,
+                  }))}
+                  onChange={(val) => setTimezone(val)}
+                />
 
                 <div>
                   <label

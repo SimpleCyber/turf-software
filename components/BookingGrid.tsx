@@ -11,6 +11,7 @@ type BookingGridProps = {
   loading?: boolean;
   isAdminView?: boolean;
   currentUserId?: string;
+  currentUserPhotoUrl?: string;
   selectedDateStr?: string;
   timezone?: string;
   onBookingClick?: (booking: Booking) => void;
@@ -60,6 +61,7 @@ export default function BookingGrid({
   loading = false,
   isAdminView = false,
   currentUserId,
+  currentUserPhotoUrl,
   selectedDateStr,
   timezone,
   onBookingClick,
@@ -111,9 +113,9 @@ export default function BookingGrid({
 
   return (
     <div className="flex-1 overflow-y-auto overflow-x-auto no-scrollbar pb-24 relative">
-      <div className="flex items-start w-full min-w-0">
+      <div className="flex items-start min-w-full w-max">
         {/* Sticky Left Timing Column */}
-        <div className="w-16 shrink-0 sticky left-0 z-20 bg-[#f8fafc] dark:bg-zinc-950 pl-2 pr-2">
+        <div className="w-16 shrink-0 sticky left-0 z-20 bg-[#f8fafc] dark:bg-zinc-950 pl-2 pr-2 border-r border-zinc-200 dark:border-zinc-800">
           {courts.length > 1 && <div className="h-8" />}
           <div className="py-4">
             {hours.map((hour) => {
@@ -151,13 +153,13 @@ export default function BookingGrid({
                       : ""
                   }`}
                 >
-                  {court.name}
+                  Court {idx + 1}
                 </div>
               ))}
             </div>
           )}
 
-          <div className="relative border-l border-zinc-200 dark:border-zinc-800 py-4">
+          <div className="relative py-4">
             {hours.map((hour) => {
               const isPastHour = isPastDate || (isToday && hour < currentHour);
               const formattedHour = `${hour.toString().padStart(2, "0")}:00`;
@@ -216,6 +218,7 @@ export default function BookingGrid({
                     booking={booking}
                     isAdminView={isAdminView}
                     currentUserId={currentUserId}
+                    currentUserPhotoUrl={currentUserPhotoUrl}
                     columnIndex={colIdx}
                     totalColumns={totalColumns}
                     startHourOffset={startHourOffset}

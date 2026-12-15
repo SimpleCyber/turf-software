@@ -2,30 +2,30 @@
 
 import { useEffect, useRef, useState } from "react";
 
-export interface HourOption {
-  value: number;
+export interface HourOption<T extends string | number = number> {
+  value: T;
   label: string;
 }
 
-interface HourSelectProps {
+interface HourSelectProps<T extends string | number = number> {
   id?: string;
   label: string;
-  value: number;
-  options: HourOption[];
-  onChange: (val: number) => void;
+  value: T;
+  options: HourOption<T>[];
+  onChange: (val: T) => void;
 }
 
 /**
- * Custom styled hourly dropdown matching `TimeSelect.tsx`, with accessible
+ * Custom styled dropdown matching `TimeSelect.tsx`, with accessible
  * keyboard (Escape) and click-outside handling.
  */
-export default function HourSelect({
+export default function HourSelect<T extends string | number = number>({
   id,
   label,
   value,
   options,
   onChange,
-}: HourSelectProps) {
+}: HourSelectProps<T>) {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -52,8 +52,7 @@ export default function HourSelect({
   }, []);
 
   const selectedLabel =
-    options.find((o) => o.value === value)?.label ??
-    `${String(value).padStart(2, "0")}:00`;
+    options.find((o) => o.value === value)?.label ?? String(value);
 
   return (
     <div className="relative" ref={dropdownRef}>

@@ -52,6 +52,7 @@ function serializeBookingForHistory(item: SerializedBooking): Booking {
     userId: item.userId,
     userName: item.userName,
     userPhone: item.userPhone,
+    userPhotoUrl: item.userPhotoUrl,
     sport: item.sport,
     startTime: startHour,
     endTime: endHour,
@@ -59,6 +60,7 @@ function serializeBookingForHistory(item: SerializedBooking): Booking {
     endTimestamp: item.endTime,
     amount: item.totalAmount,
     courtId: item.courtId,
+    courtName: item.courtName,
     date: item.date,
     status: item.status,
     totalAmount: item.totalAmount,
@@ -89,15 +91,41 @@ export default function HomePage() {
     adminTurfs,
     clearNewUserFlag,
   } = useAuth();
-  const [view, setView] = useState<"home" | "history" | "profile">("home");
+  const [view, setViewState] = useState<"home" | "history" | "profile">("home");
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
 
-  // Directly open the Super Admin portal when signed in with a configured SUPER_ADMIN_EMAILS account
+  // Sync initial tab from ?view=history|profile and persist across refresh
   useEffect(() => {
-    if (!authLoading && user && isSuperAdmin) {
-      router.replace("/super-admin");
+    if (typeof window === "undefined") return;
+    const v = new URLSearchParams(window.location.search).get("view");
+    if (v === "history" || v === "profile") {
+      setViewState(v);
     }
-  }, [authLoading, user, isSuperAdmin, router]);
+  }, []);
+
+  const setView = useCallback((nextView: "home" | "history" | "profile") => {
+    setViewState(nextView);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      if (nextView === "home") {
+        url.searchParams.delete("view");
+      } else {
+        url.searchParams.set("view", nextView);
+      }
+      window.history.replaceState({}, "", url.toString());
+    }
+  }, []);
+
+  // Directly open Super Admin or Turf Admin portal when signed in with an admin account
+  useEffect(() => {
+    if (!authLoading && user) {
+      if (isSuperAdmin) {
+        router.replace("/super-admin");
+      } else if (adminTurfs.length > 0) {
+        router.replace("/admin");
+      }
+    }
+  }, [authLoading, user, isSuperAdmin, adminTurfs.length, router]);
 
   // Recently Visited Turfs (up to 8, reconciled against live published status)
   const { recentTurfs, loading: recentLoading } = useRecentTurfs();
@@ -231,7 +259,7 @@ export default function HomePage() {
     };
   }, [view, user, loadUserHistory]);
 
-  if (!authLoading && user && isSuperAdmin) {
+  if (!authLoading && user && (isSuperAdmin || adminTurfs.length > 0)) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#f8fafc] dark:bg-zinc-950">
         <Loader2 className="w-8 h-8 text-lime-600 animate-spin" />
@@ -334,35 +362,35 @@ export default function HomePage() {
             <div className="space-y-3">
               <button
                 type="button"
-                onClick={() => {
-                  clearNewUserFlag();
-                  router.push("/onboarding");
-                }}
+                onClick={() => clearNewUserFlag()}
                 className="w-full p-4 rounded-2xl bg-[#d9f99d] hover:bg-lime-300 text-zinc-950 flex items-center gap-3.5 text-left transition-all active:scale-[0.98] shadow-sm"
               >
                 <div className="w-11 h-11 rounded-xl bg-white/80 flex items-center justify-center shrink-0">
-                  <Building2 className="w-5 h-5 text-zinc-950" />
+                  <UserIcon className="w-5 h-5 text-zinc-950" />
                 </div>
                 <div>
-                  <p className="text-sm font-black">Turf Registration</p>
+                  <p className="text-sm font-black">User</p>
                   <p className="text-[11px] font-bold text-zinc-700">
-                    Set up your venue, courts &amp; QR code
+                    Browse turfs &amp; book slots
                   </p>
                 </div>
               </button>
 
               <button
                 type="button"
-                onClick={() => clearNewUserFlag()}
+                onClick={() => {
+                  clearNewUserFlag();
+                  router.push("/onboarding");
+                }}
                 className="w-full p-4 rounded-2xl bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-900 dark:text-white border border-zinc-200 dark:border-zinc-800 flex items-center gap-3.5 text-left transition-all active:scale-[0.98]"
               >
                 <div className="w-11 h-11 rounded-xl bg-white dark:bg-zinc-800 flex items-center justify-center shrink-0">
-                  <UserIcon className="w-5 h-5 text-zinc-700 dark:text-zinc-200" />
+                  <Building2 className="w-5 h-5 text-zinc-700 dark:text-zinc-200" />
                 </div>
                 <div>
-                  <p className="text-sm font-black">User</p>
+                  <p className="text-sm font-black">Turf Registration</p>
                   <p className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400">
-                    Browse turfs &amp; book slots
+                    Set up your venue, courts &amp; QR code
                   </p>
                 </div>
               </button>

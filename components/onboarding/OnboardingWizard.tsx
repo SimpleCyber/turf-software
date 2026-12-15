@@ -31,7 +31,6 @@ import {
 } from "@/services/onboardingService";
 import { checkSlugAvailability } from "@/services/turfService";
 import HourSelect from "@/components/HourSelect";
-import type { SportType } from "@/types/firebase";
 
 const PRESET_FACILITIES = [
   "Floodlights",
@@ -44,12 +43,6 @@ const PRESET_FACILITIES = [
   "First Aid",
 ] as const;
 
-const SPORTS_OPTIONS: ReadonlyArray<{ value: SportType; label: string }> = [
-  { value: "FOOTBALL", label: "Football" },
-  { value: "CRICKET", label: "Cricket" },
-  { value: "BADMINTON", label: "Badminton" },
-];
-
 const TIMEZONE_OPTIONS = [
   "Asia/Kolkata",
   "Asia/Dubai",
@@ -58,16 +51,15 @@ const TIMEZONE_OPTIONS = [
   "America/New_York",
 ] as const;
 
-type WizardStep = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+type WizardStep = 1 | 2 | 3 | 4 | 5 | 6;
 
 const WIZARD_STEPS: ReadonlyArray<{ step: WizardStep; title: string }> = [
   { step: 1, title: "Turf Name & URL" },
   { step: 2, title: "Turf Location" },
-  { step: 3, title: "Sports & Pricing" },
-  { step: 4, title: "Facilities & Photos" },
-  { step: 5, title: "Hours & Timezone" },
-  { step: 6, title: "Admin Contact" },
-  { step: 7, title: "UPI & QR Setup" },
+  { step: 3, title: "Facilities & Photos" },
+  { step: 4, title: "Hours & Timezone" },
+  { step: 5, title: "Admin Contact" },
+  { step: 6, title: "UPI & QR Setup" },
 ];
 
 const SLUG_REGEX = /^[a-z0-9-]{3,40}$/;
@@ -128,14 +120,6 @@ export default function OnboardingWizard() {
   );
   const [detectingLocation, setDetectingLocation] = useState(false);
   const [locationFeedback, setLocationFeedback] = useState<string>("");
-
-  // Sports & pricing (courts/grounds are configured after onboarding in Admin)
-  const [availableSports, setAvailableSports] = useState<SportType[]>([
-    "FOOTBALL",
-  ]);
-  const [priceFootball, setPriceFootball] = useState<number>(800);
-  const [priceCricket, setPriceCricket] = useState<number>(800);
-  const [priceBadminton, setPriceBadminton] = useState<number>(400);
 
   // Facilities & images
   const [facilities, setFacilities] = useState<string[]>([
@@ -332,15 +316,6 @@ export default function OnboardingWizard() {
     }
   }, [handleDetectLocation]);
 
-  const toggleSport = (sport: SportType) => {
-    setAvailableSports((prev) => {
-      if (prev.includes(sport)) {
-        return prev.length > 1 ? prev.filter((s) => s !== sport) : prev;
-      }
-      return [...prev, sport];
-    });
-  };
-
   const toggleFacility = (facility: string) => {
     setFacilities((prev) =>
       prev.includes(facility)
@@ -470,33 +445,19 @@ export default function OnboardingWizard() {
     }
 
     if (step === 3) {
-      if (availableSports.length === 0) {
-        nextErrors.availableSports = "Select at least one sport.";
-      }
-      if (
-        (availableSports.includes("FOOTBALL") && priceFootball <= 0) ||
-        (availableSports.includes("CRICKET") && priceCricket <= 0) ||
-        (availableSports.includes("BADMINTON") && priceBadminton <= 0)
-      ) {
-        nextErrors.pricing =
-          "Enter an hourly price greater than ₹0 for every selected sport.";
-      }
-    }
-
-    if (step === 4) {
       if (images.length < 1) {
         nextErrors.images = "Upload at least 1 photo of your turf.";
       }
     }
 
-    if (step === 5) {
+    if (step === 4) {
       if (closeHour <= openHour) {
         nextErrors.operatingHours =
           "Closing hour must be later than opening hour.";
       }
     }
 
-    if (step === 6) {
+    if (step === 5) {
       const cleanEmail = effectiveAdminEmail.trim().toLowerCase();
       const cleanPhone = effectiveAdminPhone.replace(/\D/g, "");
 
@@ -509,7 +470,7 @@ export default function OnboardingWizard() {
       }
     }
 
-    if (step === 7) {
+    if (step === 6) {
       if (!UPI_REGEX.test(upiId.trim())) {
         nextErrors.upiId = "Enter a valid UPI ID (e.g. myturf@okaxis).";
       }
@@ -525,7 +486,6 @@ export default function OnboardingWizard() {
     ...validateStep(4),
     ...validateStep(5),
     ...validateStep(6),
-    ...validateStep(7),
   });
 
   const handleNextStep = () => {
@@ -535,7 +495,7 @@ export default function OnboardingWizard() {
       return;
     }
     setErrors({});
-    setCurrentStep((prev) => Math.min(7, prev + 1) as WizardStep);
+    setCurrentStep((prev) => Math.min(6, prev + 1) as WizardStep);
     if (typeof window !== "undefined") {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -552,7 +512,7 @@ export default function OnboardingWizard() {
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
 
-    if (currentStep < 7) {
+    if (currentStep < 6) {
       handleNextStep();
       return;
     }
@@ -587,7 +547,7 @@ export default function OnboardingWizard() {
           ...(lng !== undefined ? { lng } : {}),
           source: locationSource,
         },
-        availableSports,
+        availableSports: ["FOOTBALL"],
         courtCount: 1,
         facilities,
         images,
@@ -606,9 +566,9 @@ export default function OnboardingWizard() {
         },
         timezone,
         pricingDefaults: {
-          cricket: Number(priceCricket) || 0,
-          football: Number(priceFootball) || 0,
-          badminton: Number(priceBadminton) || 0,
+          cricket: 800,
+          football: 800,
+          badminton: 400,
         },
       });
 
@@ -981,124 +941,11 @@ export default function OnboardingWizard() {
         </section>
         )}
 
-        {/* Section 3: Sports & Hourly Pricing */}
+        {/* Section 3: Facilities & Turf Photos */}
         {currentStep === 3 && (
-        <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-5 sm:p-6 space-y-4">
-          <h2 className="text-lg font-black text-zinc-900 dark:text-white">
-            3. Sports &amp; Hourly Pricing
-          </h2>
-
-          <div>
-            <p className="text-sm font-bold text-zinc-800 dark:text-zinc-200 mb-2">
-              Available Sports *
-            </p>
-            <div className="flex flex-wrap gap-2.5">
-              {SPORTS_OPTIONS.map((opt) => {
-                const selected = availableSports.includes(opt.value);
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => toggleSport(opt.value)}
-                    className={`min-h-[44px] px-4 py-2 rounded-2xl text-sm font-bold border transition-colors inline-flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 ${
-                      selected
-                        ? "bg-[#d9f99d] border-lime-500 text-zinc-950"
-                        : "bg-zinc-50 dark:bg-zinc-950 border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200"
-                    }`}
-                  >
-                    {selected && <Check className="w-4 h-4" />}
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-            {errors.availableSports && (
-              <p
-                role="alert"
-                className="mt-1.5 text-xs font-bold text-red-700 dark:text-red-300"
-              >
-                {errors.availableSports}
-              </p>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-
-            {availableSports.includes("FOOTBALL") && (
-              <div>
-                <label
-                  htmlFor="price-football"
-                  className="block text-sm font-bold text-zinc-800 dark:text-zinc-200 mb-1.5"
-                >
-                  Football Price / hr (₹)
-                </label>
-                <input
-                  id="price-football"
-                  type="number"
-                  min={0}
-                  value={priceFootball}
-                  onChange={(e) => setPriceFootball(Number(e.target.value) || 0)}
-                  className="w-full min-h-[44px] rounded-2xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
-                />
-              </div>
-            )}
-
-            {availableSports.includes("CRICKET") && (
-              <div>
-                <label
-                  htmlFor="price-cricket"
-                  className="block text-sm font-bold text-zinc-800 dark:text-zinc-200 mb-1.5"
-                >
-                  Cricket Price / hr (₹)
-                </label>
-                <input
-                  id="price-cricket"
-                  type="number"
-                  min={0}
-                  value={priceCricket}
-                  onChange={(e) => setPriceCricket(Number(e.target.value) || 0)}
-                  className="w-full min-h-[44px] rounded-2xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
-                />
-              </div>
-            )}
-
-            {availableSports.includes("BADMINTON") && (
-              <div>
-                <label
-                  htmlFor="price-badminton"
-                  className="block text-sm font-bold text-zinc-800 dark:text-zinc-200 mb-1.5"
-                >
-                  Badminton Price / hr (₹)
-                </label>
-                <input
-                  id="price-badminton"
-                  type="number"
-                  min={0}
-                  value={priceBadminton}
-                  onChange={(e) => setPriceBadminton(Number(e.target.value) || 0)}
-                  className="w-full min-h-[44px] rounded-2xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
-                />
-              </div>
-            )}
-          </div>
-
-          {errors.pricing && (
-            <p
-              role="alert"
-              className="text-xs font-bold text-red-700 dark:text-red-300"
-            >
-              {errors.pricing}
-            </p>
-          )}
-        </section>
-        )}
-
-        {/* Section 4: Facilities & Turf Photos */}
-        {currentStep === 4 && (
         <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-5 sm:p-6 space-y-5">
           <h2 className="text-lg font-black text-zinc-900 dark:text-white">
-            4. Facilities &amp; Turf Photos
+            3. Facilities &amp; Turf Photos
           </h2>
 
           <div className="space-y-3">
@@ -1264,11 +1111,11 @@ export default function OnboardingWizard() {
         </section>
         )}
 
-        {/* Section 5: Operating Hours & Timezone */}
-        {currentStep === 5 && (
+        {/* Section 4: Operating Hours & Timezone */}
+        {currentStep === 4 && (
         <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-5 sm:p-6 space-y-4">
           <h2 className="text-lg font-black text-zinc-900 dark:text-white">
-            5. Operating Hours &amp; Timezone
+            4. Operating Hours &amp; Timezone
           </h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -1305,26 +1152,16 @@ export default function OnboardingWizard() {
               onChange={(val) => setCloseHour(val)}
             />
 
-            <div>
-              <label
-                htmlFor="turf-timezone"
-                className="block text-sm font-bold text-zinc-800 dark:text-zinc-200 mb-1.5"
-              >
-                Timezone
-              </label>
-              <select
-                id="turf-timezone"
-                value={timezone}
-                onChange={(e) => setTimezone(e.target.value)}
-                className="w-full min-h-[44px] rounded-2xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
-              >
-                {TIMEZONE_OPTIONS.map((tz) => (
-                  <option key={tz} value={tz}>
-                    {tz}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <HourSelect
+              id="turf-timezone"
+              label="Timezone"
+              value={timezone}
+              options={TIMEZONE_OPTIONS.map((tz) => ({
+                value: tz,
+                label: tz,
+              }))}
+              onChange={(val) => setTimezone(val)}
+            />
           </div>
 
           {errors.operatingHours && (
@@ -1338,11 +1175,11 @@ export default function OnboardingWizard() {
         </section>
         )}
 
-        {/* Section 6: Admin Contact (Google Email + Phone) */}
-        {currentStep === 6 && (
+        {/* Section 5: Admin Contact (Google Email + Phone) */}
+        {currentStep === 5 && (
         <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-5 sm:p-6 space-y-4">
           <h2 className="text-lg font-black text-zinc-900 dark:text-white">
-            6. Admin Contact
+            5. Admin Contact
           </h2>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1405,11 +1242,11 @@ export default function OnboardingWizard() {
         </section>
         )}
 
-        {/* Section 7: Customer UPI & Payment QR Setup */}
-        {currentStep === 7 && (
+        {/* Section 6: Customer UPI & Payment QR Setup */}
+        {currentStep === 6 && (
         <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-5 sm:p-6 space-y-4">
           <h2 className="text-lg font-black text-zinc-900 dark:text-white">
-            7. Customer UPI &amp; QR Setup
+            6. Customer UPI &amp; QR Setup
           </h2>
 
           <div>
@@ -1514,7 +1351,7 @@ export default function OnboardingWizard() {
         </section>
         )}
 
-        {currentStep === 7 && (
+        {currentStep === 6 && (
           <p className="text-xs text-zinc-600 dark:text-zinc-300">
             Your turf starts with a <strong>30-day free trial</strong> and goes
             live immediately. You can start your monthly payment anytime from
@@ -1537,7 +1374,7 @@ export default function OnboardingWizard() {
             <span />
           )}
 
-          {currentStep < 7 ? (
+          {currentStep < 6 ? (
             <button
               type="button"
               onClick={handleNextStep}

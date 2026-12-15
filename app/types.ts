@@ -40,6 +40,7 @@ export type Booking = {
   userId?: string;
   userName?: string;
   userPhone?: string;
+  userPhotoUrl?: string;
   sport: SportType | string;
   /** Fractional turf-local hour (e.g., 17.5 for 17:30). */
   startTime: number;
@@ -49,6 +50,7 @@ export type Booking = {
   endTimestamp?: number;
   amount?: number;
   courtId?: string;
+  courtName?: string;
   date: string; // YYYY-MM-DD
   status?: BookingStatus | string;
   totalAmount?: number;

@@ -154,10 +154,38 @@ export async function GET(
       nextCursor = hasMore ? docs[docs.length - 1].id : null;
     }
 
-    const canViewPayments = member.permissions.canViewPayments;
-    const bookings = pageBookings.map((booking) =>
-      stripBookingPaymentFields(serializeBooking(booking), canViewPayments),
+    // Enrich any bookings missing userPhotoUrl from users/{uid}
+    const missingPhotoUids = Array.from(
+      new Set(
+        pageBookings
+          .filter((b) => !b.userPhotoUrl && b.userId)
+          .map((b) => b.userId),
+      ),
     );
+    const userPhotoMap = new Map<string, string>();
+    if (missingPhotoUids.length > 0) {
+      const userRefs = missingPhotoUids.map((uid) =>
+        db.collection("users").doc(uid),
+      );
+      const userSnaps = await db.getAll(...userRefs);
+      for (const uSnap of userSnaps) {
+        if (!uSnap.exists) continue;
+        const photo = (uSnap.data() as { photoURL?: string }).photoURL;
+        if (photo) userPhotoMap.set(uSnap.id, photo);
+      }
+    }
+
+    const canViewPayments = member.permissions.canViewPayments;
+    const bookings = pageBookings.map((booking) => {
+      const enriched =
+        !booking.userPhotoUrl && booking.userId && userPhotoMap.has(booking.userId)
+          ? { ...booking, userPhotoUrl: userPhotoMap.get(booking.userId) }
+          : booking;
+      return stripBookingPaymentFields(
+        serializeBooking(enriched),
+        canViewPayments,
+      );
+    });
 
     return NextResponse.json({
       bookings,
@@ -348,6 +376,7 @@ export async function POST(
         userId: user.uid,
         userName: resolvedName || "Walk-in Customer",
         userPhone: resolvedPhone,
+        ...(userProfile?.photoURL ? { userPhotoUrl: userProfile.photoURL } : {}),
         courtId: court.id,
         sport: parsed.sport,
         date: parsed.date,

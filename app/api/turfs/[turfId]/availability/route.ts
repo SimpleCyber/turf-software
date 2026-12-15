@@ -4,6 +4,7 @@ import {
   isBookingBlockingSlot,
 } from "@/app/api/_lib/helpers";
 import { requireAdminDb } from "@/lib/firebase-admin";
+import { requireAuth } from "@/lib/server/auth";
 import {
   BadRequestError,
   ForbiddenError,
@@ -75,25 +76,59 @@ export async function GET(
       .get();
 
     const nowMs = Date.now();
-    const slots = bookingsSnap.docs
+    let viewerUid: string | null = null;
+    try {
+      const authUser = await requireAuth(request);
+      viewerUid = authUser.uid;
+    } catch {
+      viewerUid = null;
+    }
+
+    const blockingBookings = bookingsSnap.docs
       .map((doc) => ({ ...(doc.data() as Booking), id: doc.id }))
-      .filter((booking) => isBookingBlockingSlot(booking, nowMs))
-      .map((booking) => {
-        const startMs = timestampToMillis(booking.startTime);
-        const endMs = timestampToMillis(booking.endTime);
-        const { startHour, endHour } = toTurfLocalSlotHours(
-          startMs,
-          endMs,
-          timezone,
-        );
-        return {
-          courtId: booking.courtId,
-          sport: booking.sport,
-          startHour,
-          endHour,
-          status: booking.status,
-        };
-      });
+      .filter((booking) => isBookingBlockingSlot(booking, nowMs));
+
+    const missingPhotoUids = Array.from(
+      new Set(
+        blockingBookings
+          .filter((b) => !b.userPhotoUrl && b.userId)
+          .map((b) => b.userId),
+      ),
+    );
+    const userPhotoMap = new Map<string, string>();
+    if (missingPhotoUids.length > 0) {
+      const userRefs = missingPhotoUids.map((uid) =>
+        db.collection("users").doc(uid),
+      );
+      const userSnaps = await db.getAll(...userRefs);
+      for (const uSnap of userSnaps) {
+        if (!uSnap.exists) continue;
+        const photo = (uSnap.data() as { photoURL?: string }).photoURL;
+        if (photo) userPhotoMap.set(uSnap.id, photo);
+      }
+    }
+
+    const slots = blockingBookings.map((booking) => {
+      const startMs = timestampToMillis(booking.startTime);
+      const endMs = timestampToMillis(booking.endTime);
+      const { startHour, endHour } = toTurfLocalSlotHours(
+        startMs,
+        endMs,
+        timezone,
+      );
+      const userPhotoUrl =
+        booking.userPhotoUrl ||
+        (booking.userId ? userPhotoMap.get(booking.userId) : undefined);
+      return {
+        courtId: booking.courtId,
+        sport: booking.sport,
+        startHour,
+        endHour,
+        status: booking.status,
+        ...(viewerUid && booking.userId === viewerUid ? { userId: viewerUid } : {}),
+        ...(userPhotoUrl ? { userPhotoUrl } : {}),
+      };
+    });
 
     return NextResponse.json({
       date: resolvedDate,

@@ -17,6 +17,7 @@ import {
 } from "@/lib/server/errors";
 import {
   requireTurfAdmin,
+  requireTurfMember,
   sanitizeSubAdminPermissions,
 } from "@/lib/server/rbac";
 import {
@@ -53,22 +54,51 @@ export async function GET(
     const { turfId: rawTurfId } = await context.params;
     const turfId = assertValidRouteId(rawTurfId, "turfId");
 
-    await requireTurfAdmin(user.uid, turfId);
+    const actor = await requireTurfMember(user.uid, turfId);
 
     const db = requireAdminDb();
     const turfRef = db.collection("turfs").doc(turfId);
 
     const [membersSnap, invitesSnap] = await Promise.all([
       turfRef.collection("members").limit(50).get(),
-      turfRef.collection("invites").limit(50).get(),
+      actor.role === "turf_admin"
+        ? turfRef.collection("invites").limit(50).get()
+        : Promise.resolve(null),
     ]);
 
-    const members = membersSnap.docs.map((doc) =>
-      serializeMember({ ...(doc.data() as TurfMember), uid: doc.id }),
-    );
-    const invites = invitesSnap.docs.map((doc) =>
-      serializeInvite({ ...(doc.data() as TurfInvite), email: doc.id }),
-    );
+    const rawMembers = membersSnap.docs
+      .map((doc) => ({
+        ...(doc.data() as TurfMember),
+        uid: doc.id,
+      }))
+      // Hide paused sub-admins from other sub-admins; primary turf_admin still sees all.
+      .filter((m) => actor.role === "turf_admin" || m.isActive !== false);
+
+    const userRefs = rawMembers.map((m) => db.collection("users").doc(m.uid));
+    const userSnaps = userRefs.length > 0 ? await db.getAll(...userRefs) : [];
+    const userMap = new Map<string, { phone?: string; photoURL?: string }>();
+    for (const uSnap of userSnaps) {
+      if (!uSnap.exists) continue;
+      const uData = uSnap.data() as { phone?: string; photoURL?: string };
+      userMap.set(uSnap.id, { phone: uData.phone, photoURL: uData.photoURL });
+    }
+
+    const members = rawMembers.map((m) => {
+      const profile = userMap.get(m.uid);
+      const serialized = serializeMember({
+        ...m,
+        ...(!m.phone && profile?.phone ? { phone: profile.phone } : {}),
+      });
+      return profile?.photoURL
+        ? { ...serialized, photoURL: profile.photoURL }
+        : serialized;
+    });
+
+    const invites = invitesSnap
+      ? invitesSnap.docs.map((doc) =>
+          serializeInvite({ ...(doc.data() as TurfInvite), email: doc.id }),
+        )
+      : [];
 
     return NextResponse.json({ members, invites });
   } catch (error) {

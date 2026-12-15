@@ -80,6 +80,7 @@ function serializeBookingToClient(
     userId: item.userId,
     userName: item.userName,
     userPhone: item.userPhone,
+    userPhotoUrl: item.userPhotoUrl,
     sport: item.sport,
     startTime: startHour,
     endTime: endHour,
@@ -138,7 +139,7 @@ export function useBookings(
   const [error, setError] = useState<string | null>(null);
   const [canViewPayments, setCanViewPayments] = useState<boolean>(false);
 
-  const fetchBookings = useCallback(async () => {
+  const fetchBookings = useCallback(async (silent = false) => {
     if (!enabled || !turfId) {
       setBookings([]);
       setLoading(false);
@@ -146,7 +147,9 @@ export function useBookings(
       return;
     }
 
-    setLoading(true);
+    if (!silent) {
+      setLoading(true);
+    }
     setError(null);
 
     try {
@@ -172,6 +175,8 @@ export function useBookings(
             startTime: slot.startHour,
             endTime: slot.endHour,
             status: slot.status,
+            ...(slot.userId ? { userId: slot.userId } : {}),
+            ...(slot.userPhotoUrl ? { userPhotoUrl: slot.userPhotoUrl } : {}),
           })),
         );
       }
@@ -207,7 +212,7 @@ export function useBookings(
       return;
     }
     const timer = setInterval(() => {
-      void fetchBookings();
+      void fetchBookings(true);
     }, pollIntervalMs);
     return () => clearInterval(timer);
   }, [enabled, turfId, pollIntervalMs, fetchBookings]);
@@ -224,6 +229,6 @@ export function useBookings(
     loading,
     error,
     canViewPayments,
-    refresh: fetchBookings,
+    refresh: () => fetchBookings(true),
   };
 }

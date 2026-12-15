@@ -6,6 +6,8 @@ import {
   CheckCircle2,
   Loader2,
   Mail,
+  MessageCircle,
+  Phone,
   ShieldCheck,
   Trash2,
   UserPlus,
@@ -76,11 +78,11 @@ const PERMISSION_OPTIONS: {
 
 const DEFAULT_SUBADMIN_PERMISSIONS: SubAdminPermissions = {
   canViewBookings: true,
-  canManageBookings: false,
-  canManageCourts: false,
+  canManageBookings: true,
+  canManageCourts: true,
   canViewPayments: false,
   canManageQrUpi: false,
-  canViewAnalytics: true,
+  canViewAnalytics: false,
   canManageSettings: false,
   canManageSubAdmins: false,
 };
@@ -116,13 +118,8 @@ export default function SubAdminManager({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // Invite form state
+  // Invite form state (email-only simplified invite)
   const [email, setEmail] = useState("");
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [permissions, setPermissions] = useState<SubAdminPermissions>(
-    DEFAULT_SUBADMIN_PERMISSIONS,
-  );
   const [inviting, setInviting] = useState(false);
 
   // Per-target busy state and delete confirmation modal
@@ -133,8 +130,10 @@ export default function SubAdminManager({
     | null
   >(null);
 
-  const loadTeam = useCallback(async () => {
-    setLoading(true);
+  const loadTeam = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+    }
     setError(null);
     try {
       const data = await getSubAdmins(turfId);
@@ -185,19 +184,11 @@ export default function SubAdminManager({
       return;
     }
 
-    const cleanPhone = phone.replace(/\D/g, "");
-    if (cleanPhone && cleanPhone.length !== 10) {
-      setError("Optional phone number must be 10 digits.");
-      return;
-    }
-
     setInviting(true);
     try {
       const result = await inviteSubAdmin(turfId, {
         email: trimmedEmail,
-        ...(name.trim() ? { name: name.trim() } : {}),
-        ...(cleanPhone ? { phone: cleanPhone } : {}),
-        permissions: sanitizeClientPermissions(permissions),
+        permissions: sanitizeClientPermissions(DEFAULT_SUBADMIN_PERMISSIONS),
       });
 
       if (result.kind === "member") {
@@ -209,10 +200,7 @@ export default function SubAdminManager({
       }
 
       setEmail("");
-      setName("");
-      setPhone("");
-      setPermissions(DEFAULT_SUBADMIN_PERMISSIONS);
-      await loadTeam();
+      await loadTeam(true);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to invite sub-admin.",
@@ -408,120 +396,42 @@ export default function SubAdminManager({
           </div>
         </div>
 
-        <form onSubmit={(e) => void handleInvite(e)} className="space-y-4">
-          <div className="grid sm:grid-cols-3 gap-3">
-            <div>
-              <label
-                htmlFor="subadmin-email"
-                className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1"
-              >
-                Email Address *
-              </label>
-              <input
-                id="subadmin-email"
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="manager@example.com"
-                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-sm font-bold text-zinc-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="subadmin-name"
-                className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1"
-              >
-                Staff Name
-              </label>
-              <input
-                id="subadmin-name"
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Optional name"
-                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-sm font-bold text-zinc-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="subadmin-phone"
-                className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1"
-              >
-                10-digit Phone
-              </label>
-              <input
-                id="subadmin-phone"
-                type="tel"
-                inputMode="numeric"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="Optional 10 digits"
-                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-sm font-bold text-zinc-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
-              />
-            </div>
+        <form
+          onSubmit={(e) => void handleInvite(e)}
+          className="flex flex-col sm:flex-row sm:items-end gap-3"
+        >
+          <div className="flex-1">
+            <label
+              htmlFor="subadmin-email"
+              className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1"
+            >
+              Staff Email Address *
+            </label>
+            <input
+              id="subadmin-email"
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="staff@example.com"
+              className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-sm font-bold text-zinc-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
+            />
           </div>
-
-          <fieldset className="space-y-2.5">
-            <legend className="text-xs font-black uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
-              Permissions
-            </legend>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              {PERMISSION_OPTIONS.map((opt) => {
-                const checked = Boolean(permissions[opt.key]);
-                return (
-                  <label
-                    key={opt.key}
-                    htmlFor={`invite-perm-${opt.key}`}
-                    className={`min-h-[48px] flex items-start gap-3 p-3 rounded-2xl border cursor-pointer transition-colors ${
-                      checked
-                        ? "bg-lime-50 dark:bg-lime-900/20 border-lime-400 dark:border-lime-700"
-                        : "bg-zinc-50 dark:bg-zinc-800/50 border-zinc-200 dark:border-zinc-700"
-                    }`}
-                  >
-                    <input
-                      id={`invite-perm-${opt.key}`}
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() =>
-                        setPermissions((prev) => ({
-                          ...prev,
-                          [opt.key]: !prev[opt.key],
-                          canManageSubAdmins: false,
-                        }))
-                      }
-                      className="mt-0.5 h-4 w-4 rounded border-zinc-300 text-lime-700 focus:ring-lime-600"
-                    />
-                    <span className="min-w-0">
-                      <span className="block text-xs font-black text-zinc-900 dark:text-white">
-                        {opt.label}
-                      </span>
-                      <span className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-300">
-                        {opt.description}
-                      </span>
-                    </span>
-                  </label>
-                );
-              })}
-            </div>
-          </fieldset>
 
           <button
             type="submit"
             disabled={inviting}
-            className="min-h-[48px] px-6 py-3 rounded-2xl bg-[#d9f99d] hover:bg-lime-300 text-zinc-950 text-xs font-black uppercase tracking-wider inline-flex items-center gap-2 shadow-sm active:scale-[0.98] transition-all disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-700"
+            className="min-h-[44px] shrink-0 px-6 py-2.5 rounded-2xl bg-[#d9f99d] hover:bg-lime-300 text-zinc-950 text-xs font-black uppercase tracking-wider inline-flex items-center justify-center gap-2 shadow-sm active:scale-[0.98] transition-all disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-700"
           >
             {inviting ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                <span>Sending Invite...</span>
+                <span>Inviting...</span>
               </>
             ) : (
               <>
                 <UserPlus className="w-4 h-4" aria-hidden="true" />
-                <span>Send Sub-Admin Invite</span>
+                <span>Invite Sub-Admin</span>
               </>
             )}
           </button>
@@ -557,31 +467,6 @@ export default function SubAdminManager({
           </div>
         ) : (
           <div className="space-y-4">
-            {primaryOwner && (
-              <div className="p-4 rounded-2xl bg-lime-50 dark:bg-lime-950/20 border border-lime-200 dark:border-lime-800 flex flex-wrap items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <ShieldCheck
-                      className="w-4 h-4 text-lime-800 dark:text-lime-300 shrink-0"
-                      aria-hidden="true"
-                    />
-                    <p className="text-sm font-black text-zinc-900 dark:text-white truncate">
-                      {primaryOwner.name}
-                    </p>
-                    <span className="px-2 py-0.5 rounded-full text-[11px] font-black uppercase bg-lime-200 dark:bg-lime-900/50 text-lime-950 dark:text-lime-200">
-                      Primary Turf Admin
-                    </span>
-                  </div>
-                  <p className="text-xs font-medium text-zinc-700 dark:text-zinc-300 mt-0.5">
-                    {primaryOwner.email}
-                  </p>
-                </div>
-                <span className="text-xs font-bold text-lime-900 dark:text-lime-300">
-                  Full Access
-                </span>
-              </div>
-            )}
-
             {subAdmins.length === 0 && invites.length === 0 ? (
               <p className="p-6 rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-700 text-center text-xs font-bold text-zinc-600 dark:text-zinc-300">
                 No sub-admins or pending invites yet. Use the form above to add
@@ -614,11 +499,35 @@ export default function SubAdminManager({
                           </div>
                           <p className="text-xs font-medium text-zinc-600 dark:text-zinc-300 break-all">
                             {member.email}
-                            {member.phone ? ` • ${member.phone}` : ""}
+                          </p>
+                          <p className="text-xs font-bold text-zinc-700 dark:text-zinc-200 mt-0.5">
+                            {member.phone || "No phone number"}
                           </p>
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">
+                          {member.phone && (
+                            <>
+                              <a
+                                href={`tel:${member.phone}`}
+                                aria-label={`Call ${member.name}`}
+                                title={`Call ${member.phone}`}
+                                className="min-w-[40px] min-h-[40px] rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-center"
+                              >
+                                <Phone className="w-4 h-4" aria-hidden="true" />
+                              </a>
+                              <a
+                                href={`https://wa.me/${member.phone.replace(/\D/g, "").length === 10 ? `91${member.phone.replace(/\D/g, "")}` : member.phone.replace(/\D/g, "")}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label={`Chat on WhatsApp with ${member.name}`}
+                                title="WhatsApp Chat"
+                                className="min-w-[40px] min-h-[40px] rounded-xl bg-lime-100 dark:bg-lime-900/30 border border-lime-300 dark:border-lime-800 text-lime-900 dark:text-lime-300 hover:opacity-90 flex items-center justify-center"
+                              >
+                                <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                              </a>
+                            </>
+                          )}
                           <button
                             type="button"
                             disabled={busy}
@@ -639,34 +548,6 @@ export default function SubAdminManager({
                             <Trash2 className="w-4 h-4" aria-hidden="true" />
                           </button>
                         </div>
-                      </div>
-
-                      <div className="flex flex-wrap gap-2">
-                        {PERMISSION_OPTIONS.map((opt) => {
-                          const enabled = Boolean(member.permissions[opt.key]);
-                          return (
-                            <button
-                              key={opt.key}
-                              type="button"
-                              disabled={busy}
-                              aria-pressed={enabled}
-                              onClick={() =>
-                                void handleToggleMemberPermission(
-                                  member,
-                                  opt.key,
-                                )
-                              }
-                              className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 ${
-                                enabled
-                                  ? "bg-[#d9f99d] border-lime-500 text-zinc-950"
-                                  : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300"
-                              }`}
-                            >
-                              {enabled ? "✓ " : "+ "}
-                              {opt.label}
-                            </button>
-                          );
-                        })}
                       </div>
                     </article>
                   );
@@ -693,52 +574,50 @@ export default function SubAdminManager({
                               Pending Sign-in
                             </span>
                           </div>
-                          {invite.name && (
+                          {(invite.name || invite.phone) && (
                             <p className="text-xs font-medium text-zinc-700 dark:text-zinc-300 mt-0.5">
-                              {invite.name}
+                              {[invite.name, invite.phone]
+                                .filter(Boolean)
+                                .join(" • ")}
                             </p>
                           )}
                         </div>
 
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() =>
-                            setConfirmRemoval({ kind: "invite", invite })
-                          }
-                          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-xs font-black text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/20 inline-flex items-center gap-1.5 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
-                        >
-                          <Trash2 className="w-4 h-4" aria-hidden="true" />
-                          <span>Revoke</span>
-                        </button>
-                      </div>
-
-                      <div className="flex flex-wrap gap-2">
-                        {PERMISSION_OPTIONS.map((opt) => {
-                          const enabled = Boolean(invite.permissions[opt.key]);
-                          return (
-                            <button
-                              key={opt.key}
-                              type="button"
-                              disabled={busy}
-                              aria-pressed={enabled}
-                              onClick={() =>
-                                void handleToggleInvitePermission(
-                                  invite,
-                                  opt.key,
-                                )
-                              }
-                              className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 ${
-                                enabled
-                                  ? "bg-[#d9f99d] border-lime-500 text-zinc-950"
-                                  : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300"
-                              }`}
-                            >
-                              {enabled ? "✓ " : "+ "}
-                              {opt.label}
-                            </button>
-                          );
-                        })}
+                        <div className="flex items-center gap-2 shrink-0">
+                          {invite.phone && (
+                            <>
+                              <a
+                                href={`tel:${invite.phone}`}
+                                aria-label={`Call ${invite.name || invite.email}`}
+                                title={`Call ${invite.phone}`}
+                                className="min-w-[40px] min-h-[40px] rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-center"
+                              >
+                                <Phone className="w-4 h-4" aria-hidden="true" />
+                              </a>
+                              <a
+                                href={`https://wa.me/${invite.phone.replace(/\D/g, "").length === 10 ? `91${invite.phone.replace(/\D/g, "")}` : invite.phone.replace(/\D/g, "")}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label={`Chat on WhatsApp with ${invite.name || invite.email}`}
+                                title="WhatsApp Chat"
+                                className="min-w-[40px] min-h-[40px] rounded-xl bg-lime-100 dark:bg-lime-900/30 border border-lime-300 dark:border-lime-800 text-lime-900 dark:text-lime-300 hover:opacity-90 flex items-center justify-center"
+                              >
+                                <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                              </a>
+                            </>
+                          )}
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              setConfirmRemoval({ kind: "invite", invite })
+                            }
+                            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-xs font-black text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/20 inline-flex items-center gap-1.5 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+                          >
+                            <Trash2 className="w-4 h-4" aria-hidden="true" />
+                            <span>Revoke</span>
+                          </button>
+                        </div>
                       </div>
                     </article>
                   );

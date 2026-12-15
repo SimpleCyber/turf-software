@@ -67,18 +67,30 @@ export default function AdminCalendarView({
     return 0;
   };
 
+  const selectedDateLabel = (() => {
+    const [y, m, d] = selectedDate.split("-").map(Number);
+    if (!y || !m || !d) return selectedDate;
+    return new Date(Date.UTC(y, m - 1, d, 12, 0, 0)).toLocaleDateString(
+      "en-US",
+      {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+        timeZone: "UTC",
+      },
+    );
+  })();
+
   return (
-    <div className="flex-1 flex flex-col min-h-[calc(100vh-80px)] overflow-hidden">
-      <div className="px-4 sm:px-6 pt-5 pb-4 flex flex-col gap-3 bg-white dark:bg-zinc-950 border-b border-zinc-200 dark:border-zinc-800">
-        <div className="flex flex-wrap justify-between items-center gap-3">
+    <div className="flex-1 flex flex-col h-[calc(100vh-80px)] overflow-hidden">
+      <div className="px-5 pt-6 pb-3 flex flex-col gap-3 bg-white dark:bg-zinc-950">
+        <div className="flex justify-between items-center gap-3">
           <div>
-            <h2 className="text-2xl sm:text-3xl font-black text-zinc-900 dark:text-white leading-tight">
-              Schedule Calendar
+            <h2 className="text-3xl font-black text-zinc-900 dark:text-white leading-tight">
+              {selectedDateLabel}
             </h2>
-            <p className="text-xs font-bold text-zinc-600 dark:text-zinc-300 mt-0.5">
-              {canManageBookings
-                ? "Tap an empty slot to create a walk-in booking, or select a booking to review"
-                : "Read-only schedule view (Manage Bookings permission required to edit)"}
+            <p className="text-[10px] uppercase font-bold text-zinc-400 tracking-widest">
+              Real-time Bookings
             </p>
           </div>
 
@@ -89,27 +101,29 @@ export default function AdminCalendarView({
           >
             {availableSports.map((sport) => {
               const upper = sport.toUpperCase();
-              const meta = SPORT_META[upper];
-              if (!meta) return null;
+              const meta = SPORT_META[upper] ?? {
+                label: upper.charAt(0) + upper.slice(1).toLowerCase(),
+                emoji: "🏅",
+              };
               const isSelected = selectedSport.toUpperCase() === upper;
               const pending = getPendingCount(upper);
               return (
                 <button
                   key={upper}
                   type="button"
+                  title={meta.label}
                   aria-pressed={isSelected}
                   aria-label={`${meta.label}${pending > 0 ? ` (${pending} pending)` : ""}`}
                   onClick={() => setSelectedSport(meta.label)}
-                  className={`min-w-[44px] min-h-[44px] px-3 rounded-xl flex items-center justify-center gap-1.5 shadow-sm text-sm font-black relative border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 ${
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center shadow-sm text-lg relative transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 ${
                     isSelected
-                      ? "bg-[#d9f99d] border-lime-500 text-zinc-950"
-                      : "bg-zinc-100 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200"
+                      ? "bg-[#d9f99d]"
+                      : "bg-zinc-100 dark:bg-zinc-900"
                   }`}
                 >
                   <span aria-hidden="true">{meta.emoji}</span>
-                  <span className="hidden sm:inline text-xs">{meta.label}</span>
                   {pending > 0 && (
-                    <span className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-red-600 text-white text-[10px] font-black rounded-full flex items-center justify-center border-2 border-white dark:border-zinc-950">
+                    <span className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-[10px] font-black rounded-full flex items-center justify-center border-2 border-white dark:border-zinc-950 animate-pulse">
                       {pending}
                     </span>
                   )}
@@ -119,7 +133,7 @@ export default function AdminCalendarView({
           </div>
         </div>
 
-        {/* Date Selector */}
+        {/* Ahead Date Selector */}
         <div
           role="group"
           aria-label="Select schedule date"
@@ -133,10 +147,10 @@ export default function AdminCalendarView({
                 type="button"
                 aria-pressed={active}
                 onClick={() => onSelectDate(opt.value)}
-                className={`shrink-0 min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-black border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 ${
+                className={`shrink-0 min-h-[36px] px-3 py-1 rounded-xl text-xs font-black transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 ${
                   active
-                    ? "bg-zinc-900 dark:bg-[#d9f99d] border-zinc-900 dark:border-lime-500 text-lime-300 dark:text-zinc-950"
-                    : "bg-zinc-50 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300"
+                    ? "bg-[#1e293b] text-lime-400 shadow-sm"
+                    : "bg-zinc-100 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300"
                 }`}
               >
                 {opt.label}

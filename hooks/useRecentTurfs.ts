@@ -24,14 +24,17 @@ export interface UseRecentTurfsResult {
  * reconciles them against live published status via `GET /api/turfs?ids=...`,
  * and automatically hides turfs that are unpublished or suspended.
  */
-export function useRecentTurfs(): UseRecentTurfsResult {
+export function useRecentTurfs(options?: {
+  skipLoad?: boolean;
+}): UseRecentTurfsResult {
+  const skipLoad = Boolean(options?.skipLoad);
   const { user, loading: authLoading } = useAuth();
   const [recentTurfs, setRecentTurfs] = useState<TurfSummaryCard[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!skipLoad);
   const [error, setError] = useState<string | null>(null);
 
   const loadRecentTurfs = useCallback(async () => {
-    if (authLoading) {
+    if (skipLoad || authLoading) {
       return;
     }
 
@@ -61,9 +64,10 @@ export function useRecentTurfs(): UseRecentTurfsResult {
     } finally {
       setLoading(false);
     }
-  }, [authLoading, user]);
+  }, [skipLoad, authLoading, user]);
 
   useEffect(() => {
+    if (skipLoad) return;
     let cancelled = false;
     Promise.resolve()
       .then(() => {
@@ -75,14 +79,16 @@ export function useRecentTurfs(): UseRecentTurfsResult {
     return () => {
       cancelled = true;
     };
-  }, [loadRecentTurfs]);
+  }, [skipLoad, loadRecentTurfs]);
 
   const recordVisit = useCallback(
     async (turf: TurfSummaryCard) => {
       await recordRecentTurfVisit(turf, user?.uid ?? null);
-      await loadRecentTurfs();
+      if (!skipLoad) {
+        await loadRecentTurfs();
+      }
     },
-    [user?.uid, loadRecentTurfs],
+    [user?.uid, skipLoad, loadRecentTurfs],
   );
 
   return {

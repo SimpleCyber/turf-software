@@ -8,6 +8,12 @@ export const TIME_HHMM_REGEX = /^([01]\d|2[0-4]):[0-5]\d$/;
 export const DATE_YYYYMMDD_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
 export const SPORT_VALUES = ["FOOTBALL", "CRICKET", "BADMINTON"] as const;
+export const sportNameSchema = z
+  .string()
+  .trim()
+  .min(2, "Sport name must be at least 2 characters")
+  .max(24, "Sport name cannot exceed 24 characters")
+  .transform((val) => val.toUpperCase());
 export const COURT_TYPE_VALUES = ["GROUND", "BADMINTON", "COURT"] as const;
 
 /**
@@ -108,9 +114,9 @@ export const onboardingSchema = z.object({
   slug: slugSchema,
   location: locationSchema,
   availableSports: z
-    .array(z.enum(SPORT_VALUES))
+    .array(sportNameSchema)
     .min(1, "Select at least one sport")
-    .max(3),
+    .max(12),
   courtCount: z.number().int().min(1).max(20),
   facilities: z.array(z.string().trim().min(1).max(50)).max(20).default([]),
   images: z
@@ -159,11 +165,11 @@ export const updateSubAdminSchema = z.object({
 export const createCourtSchema = z.object({
   name: z.string().trim().min(2).max(60),
   type: z.enum(COURT_TYPE_VALUES),
-  allowedSports: z.array(z.enum(SPORT_VALUES)).min(1).max(3),
+  allowedSports: z.array(sportNameSchema).min(1).max(12),
   isActive: z.boolean().default(true),
   pricePerHour: z.number().min(0).max(100_000),
   sportPrices: z
-    .partialRecord(z.enum(SPORT_VALUES), z.number().min(0).max(100_000))
+    .record(z.string(), z.number().min(0).max(100_000))
     .optional(),
   conflictingCourtIds: z.array(z.string().trim().min(1)).max(20).optional(),
   displayOrder: z.number().int().min(1).max(100).optional(),
@@ -174,7 +180,7 @@ export const updateCourtSchema = createCourtSchema.partial();
 export const updateSettingsSchema = z.object({
   name: z.string().trim().min(3).max(80).optional(),
   location: locationSchema.optional(),
-  availableSports: z.array(z.enum(SPORT_VALUES)).min(1).max(3).optional(),
+  availableSports: z.array(sportNameSchema).min(1).max(12).optional(),
   facilities: z.array(z.string().trim().min(1).max(50)).max(20).optional(),
   images: z.array(httpsImageUrlSchema).min(1).max(8).optional(),
   adminDetails: z

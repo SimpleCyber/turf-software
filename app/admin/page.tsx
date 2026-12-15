@@ -7,6 +7,8 @@ import {
   AlertCircle,
   Building2,
   Loader2,
+  MessageCircle,
+  Phone,
   PlusCircle,
   ShieldAlert,
 } from "lucide-react";
@@ -29,8 +31,10 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useBookings } from "@/hooks/useBookings";
 import { useCourts } from "@/hooks/useCourts";
 import {
+  getSubAdmins,
   getTurfAnalytics,
   type AnalyticsRange,
+  type SerializedMember,
   type TurfAnalyticsResponse,
 } from "@/services/adminService";
 import { getBillingStatus } from "@/services/billingService";
@@ -137,7 +141,26 @@ function AdminDashboardContent() {
     }
   }, [activeTurfId, urlTurfId, searchParams, router]);
 
-  const [view, setView] = useState<AdminView>("home");
+  const urlTab = searchParams.get("tab") as AdminView | null;
+  const [view, setViewState] = useState<AdminView>(() =>
+    urlTab &&
+    ["home", "calendar", "courts", "settings", "profile"].includes(urlTab)
+      ? urlTab
+      : "home",
+  );
+
+  const setView = useCallback(
+    (nextView: AdminView) => {
+      setViewState(nextView);
+      const nextParams = new URLSearchParams(searchParams.toString());
+      nextParams.set("tab", nextView);
+      if (activeTurfId) {
+        nextParams.set("turfId", activeTurfId);
+      }
+      router.replace(`/admin?${nextParams.toString()}`, { scroll: false });
+    },
+    [searchParams, activeTurfId, router],
+  );
   const [selectedSport, setSelectedSport] = useState("Football");
   const [reviewingBooking, setReviewingBooking] = useState<Booking | null>(
     null,
@@ -174,6 +197,7 @@ function AdminDashboardContent() {
     null,
   );
   const [statsLoading, setStatsLoading] = useState(false);
+  const [staffDirectory, setStaffDirectory] = useState<SerializedMember[]>([]);
 
   const handleSelectTurf = useCallback(
     (nextTurfId: string) => {
@@ -215,13 +239,15 @@ function AdminDashboardContent() {
     formatTurfDate(new Date(), "Asia/Kolkata"),
   );
 
-  const loadTurfDetails = useCallback(async () => {
+  const loadTurfDetails = useCallback(async (silent = false) => {
     if (!activeTurfId) {
       setTurf(null);
       setSettingsLoading(false);
       return;
     }
-    setSettingsLoading(true);
+    if (!silent) {
+      setSettingsLoading(true);
+    }
     setSettingsError(null);
     try {
       const data = await getTurfSettings(activeTurfId);
@@ -231,6 +257,13 @@ function AdminDashboardContent() {
       setSelectedDate(
         formatTurfDate(new Date(), data.turf.timezone || "Asia/Kolkata"),
       );
+      if (data.role === "sub_admin") {
+        getSubAdmins(activeTurfId)
+          .then((res) => setStaffDirectory(res.members ?? []))
+          .catch(() => setStaffDirectory([]));
+      } else {
+        setStaffDirectory([]);
+      }
     } catch (err) {
       setSettingsError(
         err instanceof Error ? err.message : "Failed to load turf settings.",
@@ -284,7 +317,7 @@ function AdminDashboardContent() {
             setBillingNotice(
               "Subscription active! Your turf is now published and accepting bookings.",
             );
-            await Promise.all([refreshAuthData(), loadTurfDetails()]);
+            await Promise.all([refreshAuthData(), loadTurfDetails(true)]);
             if (isBillingReturn) {
               router.replace(`/admin?turfId=${encodeURIComponent(activeTurfId)}`, {
                 scroll: false,
@@ -345,7 +378,7 @@ function AdminDashboardContent() {
       ) {
         setBillingNotice("Subscription active! Turf is published.");
       }
-      await Promise.all([refreshAuthData(), loadTurfDetails()]);
+      await Promise.all([refreshAuthData(), loadTurfDetails(true)]);
     } catch (err) {
       setBillingNotice(
         err instanceof Error ? err.message : "Could not refresh billing status.",
@@ -371,14 +404,15 @@ function AdminDashboardContent() {
       list.push("courts");
     }
     if (
-      effectivePermissions.canManageSettings ||
-      effectivePermissions.canManageQrUpi
+      effectiveRole === "turf_admin" &&
+      (effectivePermissions.canManageSettings ||
+        effectivePermissions.canManageQrUpi)
     ) {
       list.push("settings");
     }
     list.push("profile");
     return list;
-  }, [effectivePermissions]);
+  }, [effectivePermissions, effectiveRole]);
 
   const effectiveView = allowedViews.includes(view)
     ? view
@@ -411,7 +445,7 @@ function AdminDashboardContent() {
   });
 
   // Bounded pre-aggregated analytics (fetched only when canViewAnalytics)
-  const loadAnalytics = useCallback(async () => {
+  const loadAnalytics = useCallback(async (silent = false) => {
     if (
       !activeTurfId ||
       !isActiveTurfLoaded ||
@@ -420,7 +454,9 @@ function AdminDashboardContent() {
       setAnalytics(null);
       return;
     }
-    setStatsLoading(true);
+    if (!silent) {
+      setStatsLoading(true);
+    }
     try {
       const range = periodModeToAnalyticsRange(periodMode);
       const anchorDateStr = formatTurfDate(anchorDate, timezone);
@@ -550,7 +586,7 @@ function AdminDashboardContent() {
     });
 
     setIsModalOpen(false);
-    await Promise.all([refreshBookings(), loadAnalytics()]);
+    await Promise.all([refreshBookings(), loadAnalytics(true)]);
   };
 
   if (authLoading) {
@@ -689,7 +725,10 @@ function AdminDashboardContent() {
               setView={setView}
               analytics={analytics}
               bookings={allBookings}
-              canViewAnalytics={effectivePermissions.canViewAnalytics}
+              canViewAnalytics={
+                effectiveRole === "turf_admin" &&
+                effectivePermissions.canViewAnalytics
+              }
               canViewPayments={effectivePermissions.canViewPayments}
               canViewBookings={effectivePermissions.canViewBookings}
               periodMode={periodMode}
@@ -736,6 +775,7 @@ function AdminDashboardContent() {
                 turf={effectiveTurf}
                 courts={courts}
                 loading={effectiveSettingsLoading || courtsLoading}
+                isSubAdmin={effectiveRole === "sub_admin"}
                 canManageSettings={effectivePermissions.canManageSettings}
                 canManageQrUpi={effectivePermissions.canManageQrUpi}
                 onTurfUpdated={(updatedTurf) => {
@@ -743,12 +783,13 @@ function AdminDashboardContent() {
                   void refreshAuthData();
                 }}
                 onRefresh={async () => {
-                  await Promise.all([refreshCourts(), loadTurfDetails()]);
+                  await Promise.all([refreshCourts(), loadTurfDetails(true)]);
                 }}
               />
             )}
 
           {effectiveView === "settings" &&
+            effectiveRole === "turf_admin" &&
             effectiveTurf &&
             (effectivePermissions.canManageSettings ||
               effectivePermissions.canManageQrUpi) && (
@@ -766,17 +807,141 @@ function AdminDashboardContent() {
 
           {effectiveView === "profile" && (
             <div className="space-y-6 pb-20">
-              <div className="px-4 sm:px-6 pt-6">
-                <ProfileView />
-              </div>
-              {effectiveRole === "turf_admin" &&
-                effectivePermissions.canManageSubAdmins &&
-                effectiveTurf && (
-                  <SubAdminManager
-                    turfId={effectiveTurf.id}
-                    turfName={effectiveTurf.name}
-                  />
-                )}
+              {effectiveRole === "sub_admin" ? (
+                <div className="px-4 sm:px-6 pt-6 max-w-2xl mx-auto space-y-6">
+                  <ProfileView />
+                  <div className="bg-white dark:bg-zinc-900 rounded-[28px] p-5 sm:p-6 border border-zinc-200 dark:border-zinc-800 shadow-sm space-y-4">
+                    <h2 className="text-xl font-black text-zinc-900 dark:text-white">
+                      Staff Profile
+                    </h2>
+
+                    <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-bold uppercase text-zinc-500 dark:text-zinc-400">
+                          Turf Admin
+                        </p>
+                        <p className="font-black text-sm text-zinc-900 dark:text-white mt-0.5 truncate">
+                          {staffDirectory.find((m) => m.role === "turf_admin")?.name ||
+                            effectiveTurf?.name ||
+                            activeMembership?.turfName ||
+                            "Turf Admin"}
+                        </p>
+                        <p className="font-bold text-xs text-zinc-600 dark:text-zinc-300 mt-0.5">
+                          {effectiveTurf?.adminDetails?.phone ||
+                            staffDirectory.find((m) => m.role === "turf_admin")?.phone ||
+                            "—"}
+                        </p>
+                      </div>
+                      {(effectiveTurf?.adminDetails?.phone ||
+                        staffDirectory.find((m) => m.role === "turf_admin")?.phone) && (() => {
+                          const adminPhone =
+                            effectiveTurf?.adminDetails?.phone ||
+                            staffDirectory.find((m) => m.role === "turf_admin")?.phone ||
+                            "";
+                          const digits = adminPhone.replace(/\D/g, "");
+                          return (
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <a
+                                href={`tel:${adminPhone}`}
+                                aria-label="Call Turf Admin"
+                                className="min-w-[40px] min-h-[40px] rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-center"
+                              >
+                                <Phone className="w-4 h-4" aria-hidden="true" />
+                              </a>
+                              <a
+                                href={`https://wa.me/${digits.length === 10 ? `91${digits}` : digits}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label="Chat on WhatsApp with Turf Admin"
+                                className="min-w-[40px] min-h-[40px] rounded-xl bg-lime-100 dark:bg-lime-900/30 border border-lime-300 dark:border-lime-800 text-lime-900 dark:text-lime-300 hover:opacity-90 flex items-center justify-center"
+                              >
+                                <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                              </a>
+                            </div>
+                          );
+                        })()}
+                    </div>
+
+                    {staffDirectory.filter((m) => m.role === "sub_admin" && m.isActive).length > 0 && (
+                      <div className="space-y-2">
+                        <p className="text-[10px] font-bold uppercase text-zinc-500 dark:text-zinc-400">
+                          Sub-Admins
+                        </p>
+                        <div className="space-y-2">
+                          {staffDirectory
+                            .filter((m) => m.role === "sub_admin" && m.isActive)
+                            .map((member) => {
+                              const digits = (member.phone || "").replace(/\D/g, "");
+                              return (
+                                <div
+                                  key={member.uid}
+                                  className="p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700 flex items-center justify-between gap-2"
+                                >
+                                  <div className="flex items-center gap-2.5 min-w-0">
+                                    {member.photoURL ? (
+                                      /* eslint-disable-next-line @next/next/no-img-element */
+                                      <img
+                                        src={member.photoURL}
+                                        alt={member.name}
+                                        className="w-9 h-9 rounded-full object-cover border border-zinc-200 dark:border-zinc-700 shrink-0"
+                                      />
+                                    ) : (
+                                      <div className="w-9 h-9 rounded-full bg-zinc-200 dark:bg-zinc-700 flex items-center justify-center text-xs font-black text-zinc-800 dark:text-zinc-200 shrink-0 uppercase">
+                                        {(member.name || "S").charAt(0)}
+                                      </div>
+                                    )}
+                                    <div className="min-w-0">
+                                      <p className="font-black text-sm text-zinc-900 dark:text-white truncate">
+                                        {member.name}
+                                      </p>
+                                      <p className="font-bold text-xs text-zinc-600 dark:text-zinc-300">
+                                        {member.phone || "No phone"}
+                                      </p>
+                                    </div>
+                                  </div>
+                                  {member.phone && (
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                      <a
+                                        href={`tel:${member.phone}`}
+                                        aria-label={`Call ${member.name}`}
+                                        className="min-w-[40px] min-h-[40px] rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-center"
+                                      >
+                                        <Phone className="w-4 h-4" aria-hidden="true" />
+                                      </a>
+                                      <a
+                                        href={`https://wa.me/${digits.length === 10 ? `91${digits}` : digits}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        aria-label={`Chat on WhatsApp with ${member.name}`}
+                                        className="min-w-[40px] min-h-[40px] rounded-xl bg-lime-100 dark:bg-lime-900/30 border border-lime-300 dark:border-lime-800 text-lime-900 dark:text-lime-300 hover:opacity-90 flex items-center justify-center"
+                                      >
+                                        <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                                      </a>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="px-4 sm:px-6 pt-6">
+                    <ProfileView />
+                  </div>
+                  {effectiveRole === "turf_admin" &&
+                    effectivePermissions.canManageSubAdmins &&
+                    effectiveTurf && (
+                      <SubAdminManager
+                        turfId={effectiveTurf.id}
+                        turfName={effectiveTurf.name}
+                      />
+                    )}
+                </>
+              )}
             </div>
           )}
         </main>
@@ -793,8 +958,7 @@ function AdminDashboardContent() {
             canManageBookings={effectivePermissions.canManageBookings}
             onClose={() => setReviewingBooking(null)}
             onUpdate={() => {
-              setReviewingBooking(null);
-              void Promise.all([refreshBookings(), loadAnalytics()]);
+              void Promise.all([refreshBookings(), loadAnalytics(true)]);
             }}
           />
         )}

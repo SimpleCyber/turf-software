@@ -16,7 +16,7 @@ export type SubscriptionStatus =
   | "cancelled"
   | "expired";
 
-export type SportType = "FOOTBALL" | "CRICKET" | "BADMINTON";
+export type SportType = "FOOTBALL" | "CRICKET" | "BADMINTON" | (string & {});
 
 export type CourtType = "GROUND" | "BADMINTON" | "COURT";
 
@@ -240,7 +240,9 @@ export interface Booking {
   userId: string;
   userName: string;
   userPhone: string;
+  userPhotoUrl?: string;
   courtId: string;
+  courtName?: string;
   sport: SportType;
   /** Local turf date in YYYY-MM-DD (evaluated in turf.timezone). */
   date: string;
@@ -382,7 +384,9 @@ export interface SerializedBooking {
   userId: string;
   userName: string;
   userPhone: string;
+  userPhotoUrl?: string;
   courtId: string;
+  courtName?: string;
   sport: SportType;
   date: string;
   startTime: number; // epoch ms

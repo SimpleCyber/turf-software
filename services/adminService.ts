@@ -84,6 +84,7 @@ export interface SerializedMember {
   email: string;
   name: string;
   phone?: string;
+  photoURL?: string;
   role: TenantRole;
   isActive: boolean;
   permissions: SubAdminPermissions;

@@ -142,11 +142,39 @@ export async function GET(request: Request) {
       }
     }
 
+    const courtNameMap = new Map<string, string>();
+    const uniqueCourtPairs = Array.from(
+      new Set(
+        rawBookings
+          .filter((b) => b.turfId && b.courtId)
+          .map((b) => `${b.turfId}::${b.courtId}`),
+      ),
+    );
+    if (uniqueCourtPairs.length > 0) {
+      const courtRefs = uniqueCourtPairs.map((pair) => {
+        const [tId, cId] = pair.split("::");
+        return db.collection("turfs").doc(tId).collection("courts").doc(cId);
+      });
+      const courtSnaps = await db.getAll(...courtRefs);
+      for (const cSnap of courtSnaps) {
+        if (!cSnap.exists) continue;
+        const tId = cSnap.ref.parent.parent?.id || "";
+        const cName = (cSnap.data() as { name?: string }).name;
+        if (tId && cName) {
+          courtNameMap.set(`${tId}::${cSnap.id}`, cName);
+        }
+      }
+    }
+
     const bookings = rawBookings.map((booking) => {
       const meta = turfMetaMap.get(booking.turfId);
+      const courtName = courtNameMap.get(
+        `${booking.turfId}::${booking.courtId}`,
+      );
       return serializeBooking(booking, {
         turfName: meta?.name,
         turfSlug: meta?.slug,
+        courtName,
       });
     });
 

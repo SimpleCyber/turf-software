@@ -43,14 +43,14 @@ export function useCourts(options: UseCourtsOptions = {}): UseCourtsResult {
   );
   const [error, setError] = useState<string | null>(null);
 
-  const fetchCourts = useCallback(async () => {
+  const fetchCourts = useCallback(async (silent = false) => {
     if (!enabled) {
       setLoading(false);
       return;
     }
 
     if (mode === "admin" && turfId) {
-      setLoading(true);
+      if (!silent) setLoading(true);
       setError(null);
       try {
         const list = await getAdminCourts(turfId);
@@ -68,7 +68,7 @@ export function useCourts(options: UseCourtsOptions = {}): UseCourtsResult {
     }
 
     if (mode === "public" && slug) {
-      setLoading(true);
+      if (!silent) setLoading(true);
       setError(null);
       try {
         const turf = await getTurfBySlug(slug);
@@ -118,6 +118,6 @@ export function useCourts(options: UseCourtsOptions = {}): UseCourtsResult {
     courts: initialCourts ?? courts,
     loading: initialCourts ? false : loading,
     error,
-    refresh: fetchCourts,
+    refresh: () => fetchCourts(true),
   };
 }

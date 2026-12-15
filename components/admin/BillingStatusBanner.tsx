@@ -1,12 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import {
   AlertTriangle,
-  CheckCircle2,
   CreditCard,
-  ExternalLink,
   Loader2,
   RefreshCw,
   ShieldAlert,
@@ -85,13 +82,26 @@ export default function BillingStatusBanner({
     }
   };
 
+  if (role !== "turf_admin") {
+    return (
+      <div
+        role="note"
+        aria-label="Sub-admin role notice"
+        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700"
+      >
+        <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
+        <span>You are a sub-admin</span>
+      </div>
+    );
+  }
+
   return (
     <div
       aria-label="Publication and subscription status"
       className="flex flex-wrap items-center justify-between gap-2"
     >
       <div className="flex flex-wrap items-center gap-2">
-        {needsSubscription ? (
+        {needsSubscription && (
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-amber-100 dark:bg-amber-900/40 text-amber-900 dark:text-amber-200 border border-amber-300/80 dark:border-amber-800">
             <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
             {turf.status === "suspended"
@@ -100,15 +110,6 @@ export default function BillingStatusBanner({
                 ? "Trial Ended"
                 : "Unpublished"}
           </span>
-        ) : (
-          <Link
-            href={`/t/${turf.slug}`}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-lime-100 dark:bg-lime-900/40 text-lime-900 dark:text-lime-200 border border-lime-300/80 dark:border-lime-800 hover:opacity-90"
-          >
-            <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Live</span>
-            <ExternalLink className="w-3 h-3" aria-hidden="true" />
-          </Link>
         )}
 
         {isTrialActive && (

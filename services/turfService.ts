@@ -16,6 +16,8 @@ export interface AvailabilitySlot {
   startHour: number;
   endHour: number;
   status: BookingStatus;
+  userId?: string;
+  userPhotoUrl?: string;
 }
 
 export interface TurfAvailabilityResponse {

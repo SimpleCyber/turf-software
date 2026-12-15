@@ -21,6 +21,8 @@ export function sportToPricingKey(
       return "football";
     case "BADMINTON":
       return "badminton";
+    default:
+      return "football";
   }
 }
 

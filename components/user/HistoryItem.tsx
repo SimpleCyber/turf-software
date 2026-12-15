@@ -57,7 +57,12 @@ export default function HistoryItem({ booking, onClick }: HistoryItemProps) {
               {booking.turfName || `${booking.sport} Venue`}
             </h4>
             <p className="text-xs font-bold text-zinc-600 dark:text-zinc-300 uppercase tracking-wider truncate">
-              {booking.sport} {booking.courtId ? `• ${booking.courtId}` : ""}
+              {booking.sport}{" "}
+              {booking.courtName
+                ? `• ${booking.courtName}`
+                : /^court_(\d+)$/i.test(booking.courtId || "")
+                  ? `• Court ${booking.courtId!.replace(/^court_/i, "")}`
+                  : ""}
             </p>
           </div>
         </div>

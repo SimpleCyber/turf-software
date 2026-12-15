@@ -154,11 +154,7 @@ test.describe("Multi-tenant SaaS E2E platform flows", () => {
     await page.locator("#turf-postal-code").fill("411045");
     await page.getByRole("button", { name: /^Next$/i }).click();
 
-    // Section 3: Sports & Hourly Pricing
-    await page.getByRole("button", { name: "Cricket" }).click();
-    await page.getByRole("button", { name: /^Next$/i }).click();
-
-    // Section 4: Upload Turf Photo
+    // Section 3: Upload Turf Photo
     await page.locator("#turf-images-input").setInputFiles({
       name: "turf-cover.png",
       mimeType: "image/png",

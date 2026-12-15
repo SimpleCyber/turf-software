@@ -42,9 +42,12 @@ export default function SuperAdminDashboard() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const loadInspectorData = useCallback(async (filter: StatusFilter) => {
-    setLoading(true);
-    setError(null);
+  const loadInspectorData = useCallback(
+    async (filter: StatusFilter, silent = false) => {
+      if (!silent) {
+        setLoading(true);
+      }
+      setError(null);
     try {
       const [summaryRes, turfsRes] = await Promise.all([
         getSuperAdminSummary(),

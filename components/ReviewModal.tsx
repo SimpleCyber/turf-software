@@ -1,15 +1,18 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useEffect } from "react";
 import {
   X,
   Check,
   AlertCircle,
+  Clock,
   Loader2,
   Phone,
   MessageCircle,
   Maximize2,
   ShieldAlert,
+  Star,
 } from "lucide-react";
 import type { Booking } from "@/app/types";
 import type { HookCourt } from "@/hooks/useCourts";
@@ -68,17 +71,28 @@ export default function ReviewModal({
   const [showRejectionInput, setShowRejectionInput] = useState(false);
   const [error, setError] = useState("");
   const [isImagePreviewOpen, setIsImagePreviewOpen] = useState(false);
+  const [localStatus, setLocalStatus] = useState(booking.status);
+  const [localIsRemainingPaid, setLocalIsRemainingPaid] = useState(
+    Boolean(booking.isRemainingPaid),
+  );
+
+  useEffect(() => {
+    setLocalStatus(booking.status);
+    setLocalIsRemainingPaid(Boolean(booking.isRemainingPaid));
+  }, [booking.id, booking.status, booking.isRemainingPaid]);
 
   const resolvedTurfId = turfId || booking.turfId || "";
   const resolvedTurfName = turfName || booking.turfName || "Turf";
   const isPending =
-    booking.status === "PAYMENT_SUBMITTED" || booking.status === "HOLDING";
-  const isConfirmed = booking.status === "CONFIRMED";
-  const isCancelled = booking.status === "CANCELLED";
+    localStatus === "PAYMENT_SUBMITTED" || localStatus === "HOLDING";
+  const isConfirmed = localStatus === "CONFIRMED";
+  const isCancelled = localStatus === "CANCELLED";
 
   const canReview = isAdmin && canManageBookings && isPending;
   const canMarkCollected =
-    isAdmin && canManageBookings && isConfirmed && !booking.isRemainingPaid;
+    isAdmin && canManageBookings && isConfirmed && !localIsRemainingPaid;
+  const isOtherUserBooking =
+    !isAdmin && (!user?.uid || booking.userId !== user.uid);
 
   const totalAmount = Number(booking.totalAmount ?? booking.amount ?? 0);
   const advancePaid = Number(booking.reservationFee ?? 0);
@@ -112,7 +126,12 @@ export default function ReviewModal({
       : courts.find((c) => c.id === booking.courtId);
   const courtLabel =
     matchedCourt?.name ||
-    (courtIdx >= 0 ? `Court ${courtIdx + 1}` : booking.courtId || "Court");
+    booking.courtName ||
+    (courtIdx >= 0
+      ? `Court ${courtIdx + 1}`
+      : /^court_(\d+)$/i.test(booking.courtId || "")
+        ? `Court ${booking.courtId!.replace(/^court_/i, "")}`
+        : "Court");
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -166,11 +185,13 @@ export default function ReviewModal({
     };
   }, [booking.id, resolvedTurfId, isAdmin, canViewPayments]);
 
-  const screenshotUrl = isAdmin
-    ? canViewPayments
-      ? payment?.paymentScreenshotUrl || booking.paymentScreenshotUrl || null
-      : null
-    : booking.paymentScreenshotUrl || null;
+  const screenshotUrl = isOtherUserBooking
+    ? null
+    : isAdmin
+      ? canViewPayments
+        ? payment?.paymentScreenshotUrl || booking.paymentScreenshotUrl || null
+        : null
+      : booking.paymentScreenshotUrl || null;
 
   const displayedRejectionReason =
     payment?.rejectionReason || booking.rejectionReason || "";
@@ -189,10 +210,11 @@ export default function ReviewModal({
           courtName: courtLabel,
         });
         const link = generateWhatsAppLink(booking.userPhone, message);
-        window.open(link, "_blank", "noopener,noreferrer");
+        window.location.href = link;
       }
+      setLocalStatus("CONFIRMED");
+      setProcessing(false);
       onUpdate();
-      onClose();
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to approve booking",
@@ -218,7 +240,7 @@ export default function ReviewModal({
           courtName: courtLabel,
         });
         const link = generateWhatsAppLink(booking.userPhone, message);
-        window.open(link, "_blank", "noopener,noreferrer");
+        window.location.href = link;
       }
       onUpdate();
       onClose();
@@ -236,8 +258,9 @@ export default function ReviewModal({
       await updateBookingAction(resolvedTurfId, String(booking.id), {
         action: "MARK_REMAINING_PAID",
       });
+      setLocalIsRemainingPaid(true);
+      setProcessing(false);
       onUpdate();
-      onClose();
     } catch (err) {
       setError(
         err instanceof Error
@@ -266,17 +289,44 @@ export default function ReviewModal({
       >
         <div className="w-10 h-1 bg-zinc-200 dark:bg-zinc-800 rounded-full mx-auto mb-3 sm:hidden" />
 
-        <div className="flex justify-between items-center mb-4">
-          <div className="min-w-0">
-            <h2
-              id="review-modal-title"
-              className="text-xl font-black text-zinc-900 dark:text-white leading-tight"
-            >
-              Booking Details
-            </h2>
-            <p className="text-xs font-bold text-zinc-600 dark:text-zinc-300 uppercase tracking-wider truncate mt-0.5">
-              {booking.userName || resolvedTurfName}
-            </p>
+        <div className="flex justify-between items-center mb-4 gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            {!isOtherUserBooking &&
+              (booking.userPhotoUrl ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={booking.userPhotoUrl}
+                  alt={booking.userName || "Player"}
+                  className="w-10 h-10 rounded-full object-cover border border-zinc-200 dark:border-zinc-700 shrink-0"
+                />
+              ) : (
+                <div className="w-10 h-10 rounded-full bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center text-sm font-black text-zinc-700 dark:text-zinc-200 shrink-0 uppercase">
+                  {(booking.userName || booking.userPhone || "U").charAt(0)}
+                </div>
+              ))}
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <h2
+                  id="review-modal-title"
+                  className="text-xl font-black text-zinc-900 dark:text-white leading-tight truncate"
+                >
+                  {isOtherUserBooking ? "Slot Reserved" : "Booking Details"}
+                </h2>
+                {!isOtherUserBooking &&
+                  (Boolean(user?.uid && booking.userId === user.uid) ||
+                    booking.isAdminBooking) && (
+                    <Star
+                      className="w-4 h-4 text-amber-500 fill-amber-400 shrink-0"
+                      aria-label="Self-marked / Your booking"
+                    />
+                  )}
+              </div>
+              <p className="text-xs font-bold text-zinc-600 dark:text-zinc-300 uppercase tracking-wider truncate mt-0.5">
+                {isOtherUserBooking
+                  ? resolvedTurfName
+                  : booking.userName || resolvedTurfName}
+              </p>
+            </div>
           </div>
           <button
             type="button"
@@ -301,13 +351,64 @@ export default function ReviewModal({
         )}
 
         <div className="space-y-3.5">
-          {isConfirmed && (
-            <div className="p-3 bg-lime-50 dark:bg-lime-900/20 border border-lime-200 dark:border-lime-900/40 rounded-xl flex items-center gap-2.5">
-              <Check className="w-4 h-4 text-lime-700 dark:text-lime-400" />
-              <p className="text-xs font-black uppercase text-lime-800 dark:text-lime-300 tracking-wider">
-                Booking Confirmed
+          {isOtherUserBooking ? (
+            <div
+              role="alert"
+              className="p-4 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/50 rounded-2xl flex items-start gap-2.5"
+            >
+              <ShieldAlert
+                className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5"
+                aria-hidden="true"
+              />
+              <p className="text-xs font-bold text-red-800 dark:text-red-200 leading-relaxed">
+                You can only see your own bookings. You can&apos;t see other
+                booking details.
               </p>
             </div>
+          ) : (
+            <>
+          {isConfirmed && (
+            !isAdmin && booking.turfSlug ? (
+              <Link
+                href={`/t/${booking.turfSlug}?cal=1&sport=${encodeURIComponent(String(booking.sport || "Football"))}${booking.date ? `&date=${encodeURIComponent(booking.date)}` : ""}`}
+                onClick={onClose}
+                className="p-3 bg-lime-50 dark:bg-lime-900/20 border border-lime-200 dark:border-lime-900/40 rounded-xl flex items-center gap-2.5 hover:bg-lime-100 dark:hover:bg-lime-900/30 transition-colors"
+              >
+                <Check className="w-4 h-4 text-lime-700 dark:text-lime-400 shrink-0" />
+                <p className="text-xs font-black uppercase text-lime-800 dark:text-lime-300 tracking-wider">
+                  Booking Confirmed
+                </p>
+              </Link>
+            ) : (
+              <div className="p-3 bg-lime-50 dark:bg-lime-900/20 border border-lime-200 dark:border-lime-900/40 rounded-xl flex items-center gap-2.5">
+                <Check className="w-4 h-4 text-lime-700 dark:text-lime-400 shrink-0" />
+                <p className="text-xs font-black uppercase text-lime-800 dark:text-lime-300 tracking-wider">
+                  Booking Confirmed
+                </p>
+              </div>
+            )
+          )}
+
+          {isPending && !isAdmin && (
+            booking.turfSlug ? (
+              <Link
+                href={`/t/${booking.turfSlug}?cal=1&sport=${encodeURIComponent(String(booking.sport || "Football"))}${booking.date ? `&date=${encodeURIComponent(booking.date)}` : ""}`}
+                onClick={onClose}
+                className="p-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-900/40 rounded-xl flex items-center gap-2.5 hover:bg-amber-100 dark:hover:bg-amber-900/30 transition-colors"
+              >
+                <Clock className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
+                <p className="text-xs font-black uppercase text-amber-800 dark:text-amber-300 tracking-wider">
+                  Booking Pending
+                </p>
+              </Link>
+            ) : (
+              <div className="p-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-900/40 rounded-xl flex items-center gap-2.5">
+                <Clock className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
+                <p className="text-xs font-black uppercase text-amber-800 dark:text-amber-300 tracking-wider">
+                  Booking Pending
+                </p>
+              </div>
+            )
           )}
 
           {isCancelled && (
@@ -361,44 +462,48 @@ export default function ReviewModal({
                 {formatTime(booking.startTime)} – {formatTime(booking.endTime)}
               </span>
             </div>
-            <div className="flex justify-between pt-1.5 border-t border-zinc-200 dark:border-zinc-800">
-              <span className="text-xs font-bold text-zinc-600 dark:text-zinc-300 uppercase">
-                Total Amount
-              </span>
-              <span className="text-xs font-black text-zinc-900 dark:text-white">
-                ₹{totalAmount}
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-xs font-bold text-zinc-600 dark:text-zinc-300 uppercase">
-                Advance
-              </span>
-              <span className="text-xs font-black text-lime-700 dark:text-lime-400">
-                ₹{advancePaid}
-              </span>
-            </div>
-            <div className="flex justify-between items-center pt-1.5 border-t border-zinc-200 dark:border-zinc-800">
-              <span className="text-xs font-bold text-zinc-600 dark:text-zinc-300 uppercase">
-                Remaining
-              </span>
-              <div className="flex items-center gap-2">
-                <span
-                  className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
-                    booking.isRemainingPaid
-                      ? "bg-lime-100 dark:bg-lime-900/30 text-lime-800 dark:text-lime-300"
-                      : "bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300"
-                  }`}
-                >
-                  {booking.isRemainingPaid ? "Collected" : "Pending"}
-                </span>
-                <span className="text-xs font-black text-zinc-900 dark:text-white">
-                  ₹{remainingAmount}
-                </span>
-              </div>
-            </div>
+            {!isOtherUserBooking && (
+              <>
+                <div className="flex justify-between pt-1.5 border-t border-zinc-200 dark:border-zinc-800">
+                  <span className="text-xs font-bold text-zinc-600 dark:text-zinc-300 uppercase">
+                    Total Amount
+                  </span>
+                  <span className="text-xs font-black text-zinc-900 dark:text-white">
+                    ₹{totalAmount}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-xs font-bold text-zinc-600 dark:text-zinc-300 uppercase">
+                    Advance
+                  </span>
+                  <span className="text-xs font-black text-lime-700 dark:text-lime-400">
+                    ₹{advancePaid}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center pt-1.5 border-t border-zinc-200 dark:border-zinc-800">
+                  <span className="text-xs font-bold text-zinc-600 dark:text-zinc-300 uppercase">
+                    Remaining
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
+                        booking.isRemainingPaid
+                          ? "bg-lime-100 dark:bg-lime-900/30 text-lime-800 dark:text-lime-300"
+                          : "bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300"
+                      }`}
+                    >
+                      {booking.isRemainingPaid ? "Collected" : "Pending"}
+                    </span>
+                    <span className="text-xs font-black text-zinc-900 dark:text-white">
+                      ₹{remainingAmount}
+                    </span>
+                  </div>
+                </div>
+              </>
+            )}
           </div>
 
-          {contactPhone && (
+          {!isOtherUserBooking && contactPhone && (
             <div className="bg-zinc-50 dark:bg-zinc-900/60 px-3.5 py-2.5 rounded-2xl border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <span className="text-[10px] font-bold text-zinc-600 dark:text-zinc-300 uppercase block">
@@ -549,6 +654,8 @@ export default function ReviewModal({
               Mark Full Payment Received (₹{remainingAmount})
             </button>
           ) : null}
+            </>
+          )}
         </div>
       </div>
 

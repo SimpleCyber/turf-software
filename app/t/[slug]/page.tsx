@@ -2,11 +2,14 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
   Clock,
+  Home as HomeIcon,
   Loader2,
   MapPin,
   Phone,
@@ -18,6 +21,7 @@ import LoginModal from "@/components/LoginModal";
 import ReviewModal from "@/components/ReviewModal";
 import BookingModal from "@/components/user/BookingModal";
 import BookingView from "@/components/user/BookingView";
+import BottomNav from "@/components/user/BottomNav";
 import PaymentModal from "@/components/user/PaymentModal";
 import PhoneModal from "@/components/user/PhoneModal";
 import { useAuth } from "@/contexts/AuthContext";
@@ -110,17 +114,55 @@ function buildDateOptions(timezone: string): { value: string; label: string }[] 
  */
 export default function TurfBookingPage() {
   const params = useParams<{ slug: string }>();
+  const router = useRouter();
   const slug = typeof params?.slug === "string" ? params.slug : "";
 
   const { user, userData } = useAuth();
-  const { recordVisit } = useRecentTurfs();
+  const { recordVisit } = useRecentTurfs({ skipLoad: true });
   const recordedTurfIdRef = useRef<string | null>(null);
 
   const [turf, setTurf] = useState<PublicTurfProjection | null>(null);
   const [turfLoading, setTurfLoading] = useState(true);
   const [turfError, setTurfError] = useState<string | null>(null);
 
-  const [selectedSport, setSelectedSport] = useState<string>("Football");
+  const [selectedSport, setSelectedSportState] = useState<string>("Football");
+  const [showCalendar, setShowCalendarState] = useState<boolean>(false);
+  const [activePhotoIdx, setActivePhotoIdx] = useState<number>(0);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const sportParam = params.get("sport");
+    const calParam = params.get("cal");
+    const dateParam = params.get("date");
+    if (sportParam) setSelectedSportState(sportParam);
+    if (calParam === "1") setShowCalendarState(true);
+    if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
+      setSelectedDate(dateParam);
+    }
+  }, []);
+
+  const setSelectedSport = (nextSport: string) => {
+    setSelectedSportState(nextSport);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.set("sport", nextSport);
+      window.history.replaceState({}, "", url.toString());
+    }
+  };
+
+  const setShowCalendar = (open: boolean) => {
+    setShowCalendarState(open);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      if (open) {
+        url.searchParams.set("cal", "1");
+      } else {
+        url.searchParams.delete("cal");
+      }
+      window.history.replaceState({}, "", url.toString());
+    }
+  };
   const [selectedDate, setSelectedDate] = useState<string>(() =>
     getTurfDateString(new Date(), "Asia/Kolkata"),
   );
@@ -239,6 +281,7 @@ export default function TurfBookingPage() {
     date: selectedDate,
     mode: "public",
     timezone: publishedTurf?.timezone || "Asia/Kolkata",
+    pollIntervalMs: 10_000,
     enabled: Boolean(publishedTurf),
   });
 
@@ -492,6 +535,34 @@ export default function TurfBookingPage() {
           </section>
         ) : (
           <>
+            {/* Compact Top Bar with Turf Name & Back/Home Navigation */}
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                {showCalendar ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowCalendar(false)}
+                    aria-label="Back to turf overview"
+                    className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-black text-zinc-900 dark:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                  >
+                    <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                    <span>Back</span>
+                  </button>
+                ) : null}
+                <Link
+                  href="/"
+                  aria-label="Go to Home"
+                  className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-black text-zinc-900 dark:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                >
+                  <HomeIcon className="w-4 h-4" aria-hidden="true" />
+                  <span>Home</span>
+                </Link>
+              </div>
+              <p className="text-sm sm:text-base font-black text-zinc-900 dark:text-white truncate">
+                {publishedTurf.name}
+              </p>
+            </div>
+
             {bookingSuccessBanner && (
               <div
                 role="status"
@@ -501,125 +572,227 @@ export default function TurfBookingPage() {
               </div>
             )}
 
-            {/* Venue Overview Card */}
-            <section
-              aria-labelledby="venue-title"
-              className="bg-white dark:bg-zinc-900 rounded-[28px] border border-zinc-200 dark:border-zinc-800 shadow-sm overflow-hidden"
-            >
-              <div className="grid md:grid-cols-12">
-                <div className="md:col-span-5 h-56 md:h-auto relative bg-zinc-100 dark:bg-zinc-800">
+            {(() => {
+              const galleryImages = publishedTurf.images?.length
+                ? publishedTurf.images
+                : [DEFAULT_TURF_IMAGE];
+              const safeIdx =
+                ((activePhotoIdx % galleryImages.length) +
+                  galleryImages.length) %
+                galleryImages.length;
+
+              const renderPhotoCarousel = (heightClass: string) => (
+                <div
+                  className={`${heightClass} relative bg-zinc-100 dark:bg-zinc-800 overflow-hidden`}
+                >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src={publishedTurf.images?.[0] || DEFAULT_TURF_IMAGE}
-                    alt={publishedTurf.name}
+                    src={galleryImages[safeIdx]}
+                    alt={`${publishedTurf.name} photo ${safeIdx + 1}`}
                     className="w-full h-full object-cover"
                   />
+                  {galleryImages.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        aria-label="Previous photo"
+                        onClick={() =>
+                          setActivePhotoIdx(
+                            (prev) =>
+                              (prev - 1 + galleryImages.length) %
+                              galleryImages.length,
+                          )
+                        }
+                        className="absolute left-2.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-400"
+                      >
+                        <ChevronLeft className="w-5 h-5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Next photo"
+                        onClick={() =>
+                          setActivePhotoIdx(
+                            (prev) => (prev + 1) % galleryImages.length,
+                          )
+                        }
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-400"
+                      >
+                        <ChevronRight className="w-5 h-5" aria-hidden="true" />
+                      </button>
+                      <span className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-full bg-black/65 text-white text-[11px] font-black tabular-nums">
+                        {safeIdx + 1} / {galleryImages.length}
+                      </span>
+                    </>
+                  )}
                 </div>
+              );
 
-                <div className="md:col-span-7 p-5 sm:p-6 flex flex-col justify-between gap-4">
-                  <div className="space-y-2.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {publishedTurf.availableSports.map((sport) => {
-                        const meta = SPORT_DISPLAY_META[sport];
-                        return (
-                          <span
-                            key={sport}
-                            className="px-2.5 py-1 rounded-full bg-lime-100 dark:bg-lime-900/30 text-lime-900 dark:text-lime-300 text-[11px] font-black"
-                          >
-                            {meta ? `${meta.emoji} ${meta.label}` : sport}
-                          </span>
-                        );
-                      })}
+              return !showCalendar ? (
+              <>
+                {/* Venue Overview Card */}
+                <section
+                  aria-labelledby="venue-title"
+                  className="bg-white dark:bg-zinc-900 rounded-[28px] border border-zinc-200 dark:border-zinc-800 shadow-sm overflow-hidden"
+                >
+                  <div className="grid md:grid-cols-12">
+                    <div className="md:col-span-5">
+                      {renderPhotoCarousel("h-56 md:h-full min-h-[224px]")}
                     </div>
 
-                    <h1
-                      id="venue-title"
-                      className="text-2xl sm:text-3xl font-black text-zinc-900 dark:text-white"
-                    >
-                      {publishedTurf.name}
-                    </h1>
-
-                    <p className="text-sm font-medium text-zinc-600 dark:text-zinc-300 flex items-start gap-2">
-                      <MapPin
-                        className="w-4 h-4 mt-0.5 shrink-0 text-lime-700 dark:text-lime-400"
-                        aria-hidden="true"
-                      />
-                      <span>
-                        {[
-                          publishedTurf.location.address,
-                          publishedTurf.location.city,
-                          publishedTurf.location.state,
-                        ]
-                          .filter(Boolean)
-                          .join(", ")}
-                      </span>
-                    </p>
-
-                    <div className="flex flex-wrap items-center gap-4 text-xs font-bold text-zinc-700 dark:text-zinc-300 pt-1">
-                      <span className="inline-flex items-center gap-1.5">
-                        <Clock className="w-4 h-4" aria-hidden="true" />
-                        {String(publishedTurf.operatingHours.openHour).padStart(
-                          2,
-                          "0",
-                        )}
-                        :00 –{" "}
-                        {publishedTurf.operatingHours.closeHour >= 24
-                          ? "00:00"
-                          : `${String(publishedTurf.operatingHours.closeHour).padStart(2, "0")}:00`}
-                      </span>
-
-                      {publishedTurf.adminDetails.phone && (
-                        <a
-                          href={`tel:${publishedTurf.adminDetails.phone}`}
-                          className="inline-flex items-center gap-1.5 text-lime-800 dark:text-lime-300 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 rounded"
+                    <div className="md:col-span-7 p-5 sm:p-6 flex flex-col justify-between gap-4">
+                      <div className="space-y-2.5">
+                        <h1
+                          id="venue-title"
+                          className="text-2xl sm:text-3xl font-black text-zinc-900 dark:text-white"
                         >
-                          <Phone className="w-3.5 h-3.5" aria-hidden="true" />
-                          {publishedTurf.adminDetails.phone}
-                        </a>
+                          {publishedTurf.name}
+                        </h1>
+
+                        <p className="text-sm font-medium text-zinc-600 dark:text-zinc-300 flex items-start gap-2">
+                          <MapPin
+                            className="w-4 h-4 mt-0.5 shrink-0 text-lime-700 dark:text-lime-400"
+                            aria-hidden="true"
+                          />
+                          <span>
+                            {[
+                              publishedTurf.location.address,
+                              publishedTurf.location.city,
+                              publishedTurf.location.state,
+                            ]
+                              .filter(Boolean)
+                              .join(", ")}
+                          </span>
+                        </p>
+
+                        <div className="flex flex-wrap items-center gap-4 text-xs font-bold text-zinc-700 dark:text-zinc-300 pt-1">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Clock className="w-4 h-4" aria-hidden="true" />
+                            {String(publishedTurf.operatingHours.openHour).padStart(
+                              2,
+                              "0",
+                            )}
+                            :00 –{" "}
+                            {publishedTurf.operatingHours.closeHour >= 24
+                              ? "00:00"
+                              : `${String(publishedTurf.operatingHours.closeHour).padStart(2, "0")}:00`}
+                          </span>
+
+                          {publishedTurf.adminDetails.phone && (
+                            <a
+                              href={`tel:${publishedTurf.adminDetails.phone}`}
+                              className="inline-flex items-center gap-1.5 text-lime-800 dark:text-lime-300 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 rounded"
+                            >
+                              <Phone className="w-3.5 h-3.5" aria-hidden="true" />
+                              {publishedTurf.adminDetails.phone}
+                            </a>
+                          )}
+                        </div>
+                      </div>
+
+                      {publishedTurf.facilities.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 pt-2 border-t border-zinc-100 dark:border-zinc-800">
+                          {publishedTurf.facilities.map((facility) => (
+                            <span
+                              key={facility}
+                              className="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 text-[11px] font-bold"
+                            >
+                              {facility}
+                            </span>
+                          ))}
+                        </div>
                       )}
                     </div>
                   </div>
+                </section>
 
-                  {publishedTurf.facilities.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 pt-2 border-t border-zinc-100 dark:border-zinc-800">
-                      {publishedTurf.facilities.map((facility) => (
-                        <span
-                          key={facility}
-                          className="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 text-[11px] font-bold"
+                {/* Sport Selection Cards -> opens Calendar */}
+                <section aria-label="Available sports" className="space-y-3">
+                  <h2 className="text-sm font-black uppercase tracking-wider text-zinc-700 dark:text-zinc-300 px-1">
+                    Select a Sport to Book
+                  </h2>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    {publishedTurf.availableSports.map((sport) => {
+                      const upper = sport.toUpperCase();
+                      const meta = SPORT_DISPLAY_META[upper];
+                      const label =
+                        meta?.label ||
+                        upper.charAt(0) + upper.slice(1).toLowerCase();
+                      const emoji = meta?.emoji || "🏅";
+                      const matchingCourts = getCourtsForSport(courts, label);
+                      return (
+                        <button
+                          key={sport}
+                          type="button"
+                          onClick={() => {
+                            setSelectedSport(label);
+                            setShowCalendar(true);
+                          }}
+                          className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-lime-500 rounded-[24px] p-5 flex items-center justify-between gap-3 text-left shadow-sm transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
                         >
-                          {facility}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                          <div className="flex items-center gap-3.5">
+                            <span
+                              className="w-12 h-12 rounded-2xl bg-[#d9f99d] flex items-center justify-center text-2xl shrink-0"
+                              aria-hidden="true"
+                            >
+                              {emoji}
+                            </span>
+                            <div>
+                              <p className="text-base font-black text-zinc-900 dark:text-white">
+                                {label}
+                              </p>
+                              <p className="text-xs font-bold text-zinc-500 dark:text-zinc-400">
+                                {matchingCourts.length}{" "}
+                                {upper === "BADMINTON"
+                                  ? matchingCourts.length === 1
+                                    ? "Court"
+                                    : "Courts"
+                                  : matchingCourts.length === 1
+                                    ? "Ground"
+                                    : "Grounds"}
+                              </p>
+                            </div>
+                          </div>
+                          <span className="text-xs font-black uppercase tracking-wider text-lime-700 dark:text-lime-400">
+                            Book →
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              </>
+            ) : (
+              /* Real-time Slot Schedule + Photo Carousel */
+              <div className="space-y-4">
+                {renderPhotoCarousel("h-40 sm:h-48 rounded-[24px] border border-zinc-200 dark:border-zinc-800 shadow-sm")}
+                <BookingView
+                  turfName={publishedTurf.name}
+                  selectedSport={selectedSport}
+                  availableSports={publishedTurf.availableSports}
+                  onSelectSport={setSelectedSport}
+                  selectedDate={selectedDate}
+                  dateOptions={dateOptions}
+                  onSelectDate={setSelectedDate}
+                  courts={sportCourts}
+                  allBookings={allBookings}
+                  loading={courtsLoading || bookingsLoading}
+                  currentUserId={user?.uid}
+                  currentUserPhotoUrl={
+                    userData?.photoURL || user?.photoURL || undefined
+                  }
+                  openHour={publishedTurf.operatingHours.openHour}
+                  closeHour={publishedTurf.operatingHours.closeHour}
+                  timezone={publishedTurf.timezone}
+                  onBack={() => setShowCalendar(false)}
+                  onOpenModal={handleOpenNewBooking}
+                  onBookingClick={(booking) => {
+                    setReviewingBooking(booking);
+                  }}
+                  onSlotClick={handleSlotClick}
+                />
               </div>
-            </section>
-
-            {/* Real-time Slot Schedule */}
-            <BookingView
-              turfName={publishedTurf.name}
-              selectedSport={selectedSport}
-              availableSports={publishedTurf.availableSports}
-              onSelectSport={setSelectedSport}
-              selectedDate={selectedDate}
-              dateOptions={dateOptions}
-              onSelectDate={setSelectedDate}
-              courts={sportCourts}
-              allBookings={allBookings}
-              loading={courtsLoading || bookingsLoading}
-              currentUserId={user?.uid}
-              openHour={publishedTurf.operatingHours.openHour}
-              closeHour={publishedTurf.operatingHours.closeHour}
-              timezone={publishedTurf.timezone}
-              onOpenModal={handleOpenNewBooking}
-              onBookingClick={(booking) => {
-                if (booking.userId === user?.uid) {
-                  setReviewingBooking(booking);
-                }
-              }}
-              onSlotClick={handleSlotClick}
-            />
+            );
+            })()}
           </>
         )}
       </main>
@@ -696,6 +869,13 @@ export default function TurfBookingPage() {
           <Loader2 className="w-4 h-4" />
         </div>
       )}
+
+      <BottomNav
+        view="home"
+        setView={(nextView) => {
+          router.push(nextView === "home" ? "/" : `/?view=${nextView}`);
+        }}
+      />
     </div>
   );
 }
