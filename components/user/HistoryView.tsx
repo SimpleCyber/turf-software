@@ -92,12 +92,43 @@ export default function HistoryView({
             </button>
           )}
         </div>
+      ) : error && /session|auth|token|unauthorized/i.test(error) ? (
+        <div className="bg-white dark:bg-zinc-900 rounded-[28px] p-8 border border-zinc-200 dark:border-zinc-800 text-center space-y-4">
+          <Clock
+            className="w-12 h-12 mx-auto text-zinc-500 dark:text-zinc-400"
+            aria-hidden="true"
+          />
+          <div>
+            <h2 className="text-lg font-black text-zinc-900 dark:text-white">
+              Sign in to view your bookings
+            </h2>
+            <p className="text-xs font-medium text-zinc-600 dark:text-zinc-300 mt-1">
+              Your session expired. Please sign in again to continue.
+            </p>
+          </div>
+          {onRequestSignIn && (
+            <button
+              type="button"
+              onClick={onRequestSignIn}
+              className="min-h-[48px] px-6 py-3 rounded-2xl bg-[#d9f99d] hover:bg-lime-300 text-zinc-950 font-black text-sm inline-flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
+            >
+              <LogIn className="w-4 h-4" aria-hidden="true" />
+              Sign In with Google
+            </button>
+          )}
+        </div>
       ) : error ? (
-        <div
-          role="alert"
-          className="p-4 rounded-2xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/40 text-xs font-bold text-red-700 dark:text-red-300"
-        >
-          {error}
+        <div className="flex flex-col items-center justify-center py-14 text-center bg-white dark:bg-zinc-900 rounded-[28px] border border-zinc-200 dark:border-zinc-800 px-6">
+          <Clock
+            className="w-12 h-12 mb-3 text-zinc-400 dark:text-zinc-500"
+            aria-hidden="true"
+          />
+          <p className="font-black text-sm text-zinc-900 dark:text-white">
+            Unable to load bookings right now
+          </p>
+          <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400 mt-1">
+            Please refresh or try again in a moment.
+          </p>
         </div>
       ) : sortedBookings.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 text-center bg-white dark:bg-zinc-900 rounded-[28px] border border-zinc-200 dark:border-zinc-800">

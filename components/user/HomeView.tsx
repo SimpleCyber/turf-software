@@ -137,25 +137,6 @@ export default function HomeView({
           </h2>
         </div>
 
-        {publishedError && (
-          <div
-            role="alert"
-            className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/40 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3"
-          >
-            <p className="text-xs font-bold text-red-700 dark:text-red-300">
-              {publishedError}
-            </p>
-            <button
-              type="button"
-              onClick={onRetryPublished}
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-red-200 dark:border-red-800 text-xs font-black text-red-700 dark:text-red-300 inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              Retry
-            </button>
-          </div>
-        )}
-
         {publishedLoading ? (
           <div
             className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"
@@ -164,6 +145,23 @@ export default function HomeView({
             {[1, 2, 3, 4, 5, 6].map((i) => (
               <TurfCardSkeleton key={i} />
             ))}
+          </div>
+        ) : publishedError ? (
+          <div className="bg-white dark:bg-zinc-900 rounded-[24px] p-8 text-center border border-zinc-200 dark:border-zinc-800 space-y-3">
+            <p className="text-sm font-black text-zinc-900 dark:text-white">
+              Unable to load turfs right now
+            </p>
+            <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+              Please try again in a moment.
+            </p>
+            <button
+              type="button"
+              onClick={onRetryPublished}
+              className="min-h-[44px] px-5 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-black text-zinc-900 dark:text-white inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
+            >
+              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+              Retry
+            </button>
           </div>
         ) : publishedTurfs.length === 0 ? (
           <div className="bg-white dark:bg-zinc-900 rounded-[24px] p-10 text-center border border-zinc-200 dark:border-zinc-800">
