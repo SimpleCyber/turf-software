@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
+  Check,
+  ImagePlus,
   Loader2,
   Plus,
   Power,
+  Save,
   Trash2,
   X,
 } from "lucide-react";
@@ -17,12 +20,22 @@ import {
   deleteCourt,
   updateCourt,
 } from "@/services/courtService";
+import { uploadImageFile } from "@/services/onboardingService";
+import {
+  updateTurfSettings,
+  type SerializedTurf,
+  type UpdateTurfSettingsPatch,
+} from "@/services/settingsService";
 import type { CourtType, SportType } from "@/types/firebase";
 
 interface AdminGroundsManagerProps {
   turfId: string;
+  turf?: SerializedTurf | null;
   courts: HookCourt[];
   loading?: boolean;
+  canManageSettings?: boolean;
+  canManageQrUpi?: boolean;
+  onTurfUpdated?: (updatedTurf: SerializedTurf) => void;
   onRefresh: () => Promise<void> | void;
 }
 
@@ -39,8 +52,12 @@ const SPORTS_LIST: { id: SportType; label: string; emoji: string }[] = [
  */
 export default function AdminGroundsManager({
   turfId,
+  turf,
   courts,
   loading = false,
+  canManageSettings = false,
+  canManageQrUpi = false,
+  onTurfUpdated,
   onRefresh,
 }: AdminGroundsManagerProps) {
   const [name, setName] = useState("");
@@ -53,6 +70,116 @@ export default function AdminGroundsManager({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<HookCourt | null>(null);
   const [error, setError] = useState("");
+
+  // Turf-level sports, default hourly rates, advance fee, and photos (stored on turf doc)
+  const [availableSports, setAvailableSports] = useState<SportType[]>(
+    turf?.availableSports ?? ["FOOTBALL"],
+  );
+  const [priceFootball, setPriceFootball] = useState(
+    turf?.pricingDefaults?.football ?? 400,
+  );
+  const [priceCricket, setPriceCricket] = useState(
+    turf?.pricingDefaults?.cricket ?? 400,
+  );
+  const [priceBadminton, setPriceBadminton] = useState(
+    turf?.pricingDefaults?.badminton ?? 300,
+  );
+  const [advancePayment, setAdvancePayment] = useState(
+    turf?.paymentConfig?.advancePaymentAmount ?? 0,
+  );
+  const [images, setImages] = useState<string[]>(turf?.images ?? []);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [savingTurfConfig, setSavingTurfConfig] = useState(false);
+  const [turfConfigMsg, setTurfConfigMsg] = useState<string | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!turf) return;
+    setAvailableSports(turf.availableSports ?? ["FOOTBALL"]);
+    setPriceFootball(turf.pricingDefaults?.football ?? 400);
+    setPriceCricket(turf.pricingDefaults?.cricket ?? 400);
+    setPriceBadminton(turf.pricingDefaults?.badminton ?? 300);
+    setAdvancePayment(turf.paymentConfig?.advancePaymentAmount ?? 0);
+    setImages(turf.images ?? []);
+  }, [turf]);
+
+  const toggleTurfSport = (sport: SportType) => {
+    setAvailableSports((prev) =>
+      prev.includes(sport) ? prev.filter((s) => s !== sport) : [...prev, sport],
+    );
+  };
+
+  const handleGalleryUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file || !canManageSettings) return;
+    setUploadingPhoto(true);
+    setError("");
+    setTurfConfigMsg(null);
+    try {
+      const { url } = await uploadImageFile(file, "turf_images");
+      setImages((prev) => [...prev, url].slice(0, 8));
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to upload turf image.",
+      );
+    } finally {
+      setUploadingPhoto(false);
+      if (galleryInputRef.current) galleryInputRef.current.value = "";
+    }
+  };
+
+  const handleSaveTurfConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!turf) return;
+    setError("");
+    setTurfConfigMsg(null);
+
+    const patch: UpdateTurfSettingsPatch = {};
+    if (canManageSettings) {
+      if (availableSports.length === 0) {
+        setError("Select at least one available sport.");
+        return;
+      }
+      if (images.length === 0) {
+        setError("At least one turf photo is required.");
+        return;
+      }
+      patch.availableSports = availableSports;
+      patch.pricingDefaults = {
+        football: priceFootball,
+        cricket: priceCricket,
+        badminton: priceBadminton,
+      };
+      patch.images = images;
+    }
+
+    if (canManageQrUpi) {
+      patch.paymentConfig = {
+        upiId: turf.paymentConfig?.upiId ?? "",
+        advancePaymentAmount: advancePayment,
+        ...(turf.paymentConfig?.qrImageUrl
+          ? { qrImageUrl: turf.paymentConfig.qrImageUrl }
+          : {}),
+      };
+    }
+
+    if (Object.keys(patch).length === 0) return;
+
+    setSavingTurfConfig(true);
+    try {
+      const updated = await updateTurfSettings(turf.id, patch);
+      setTurfConfigMsg("Sports, pricing & photos saved.");
+      onTurfUpdated?.(updated);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to save sports & pricing.",
+      );
+    } finally {
+      setSavingTurfConfig(false);
+    }
+  };
 
   useEffect(() => {
     if (!confirmDelete) return;
@@ -384,6 +511,196 @@ export default function AdminGroundsManager({
           </button>
         </form>
       </div>
+
+      {turf && (canManageSettings || canManageQrUpi) && (
+        <form
+          onSubmit={(e) => void handleSaveTurfConfig(e)}
+          className="bg-white dark:bg-zinc-900 rounded-[28px] p-5 sm:p-7 shadow-sm border border-zinc-200 dark:border-zinc-800 space-y-5"
+        >
+          <div>
+            <h3 className="text-base font-black text-zinc-900 dark:text-white">
+              Sports, Pricing, Advance Fee &amp; Turf Photos
+            </h3>
+            <p className="text-xs font-medium text-zinc-600 dark:text-zinc-300 mt-0.5">
+              Configure available sports, hourly rates, reservation fee, and
+              photos shown on your public turf page.
+            </p>
+          </div>
+
+          {canManageSettings && (
+            <div className="space-y-4">
+              <fieldset className="space-y-2">
+                <legend className="text-xs font-bold text-zinc-700 dark:text-zinc-300">
+                  Available Sports
+                </legend>
+                <div className="flex flex-wrap gap-2">
+                  {SPORTS_LIST.map((sp) => {
+                    const active = availableSports.includes(sp.id);
+                    return (
+                      <button
+                        key={sp.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => toggleTurfSport(sp.id)}
+                        className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-black border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 ${
+                          active
+                            ? "bg-[#d9f99d] border-lime-500 text-zinc-950"
+                            : "bg-zinc-50 dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300"
+                        }`}
+                      >
+                        {sp.emoji} {sp.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+
+              <div className="grid sm:grid-cols-3 gap-3">
+                <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-200 dark:border-zinc-700">
+                  <label
+                    htmlFor="courts-price-football"
+                    className="block text-[11px] font-black uppercase text-zinc-700 dark:text-zinc-300 mb-1"
+                  >
+                    Football Price (₹/hr)
+                  </label>
+                  <NumericInput
+                    id="courts-price-football"
+                    value={priceFootball}
+                    onChange={setPriceFootball}
+                    className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-base"
+                  />
+                </div>
+                <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-200 dark:border-zinc-700">
+                  <label
+                    htmlFor="courts-price-cricket"
+                    className="block text-[11px] font-black uppercase text-zinc-700 dark:text-zinc-300 mb-1"
+                  >
+                    Cricket Price (₹/hr)
+                  </label>
+                  <NumericInput
+                    id="courts-price-cricket"
+                    value={priceCricket}
+                    onChange={setPriceCricket}
+                    className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-base"
+                  />
+                </div>
+                <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-200 dark:border-zinc-700">
+                  <label
+                    htmlFor="courts-price-badminton"
+                    className="block text-[11px] font-black uppercase text-zinc-700 dark:text-zinc-300 mb-1"
+                  >
+                    Badminton Price (₹/hr)
+                  </label>
+                  <NumericInput
+                    id="courts-price-badminton"
+                    value={priceBadminton}
+                    onChange={setPriceBadminton}
+                    className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-base"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {canManageQrUpi && (
+            <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-200 dark:border-zinc-700 max-w-xs">
+              <label
+                htmlFor="courts-advance-amount"
+                className="block text-[11px] font-black uppercase text-zinc-700 dark:text-zinc-300 mb-1"
+              >
+                Advance Booking Fee (₹)
+              </label>
+              <NumericInput
+                id="courts-advance-amount"
+                value={advancePayment}
+                onChange={setAdvancePayment}
+                className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-base"
+              />
+            </div>
+          )}
+
+          {canManageSettings && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300">
+                  Turf &amp; Sport Photos ({images.length}/8)
+                </span>
+                <input
+                  ref={galleryInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  onChange={(e) => void handleGalleryUpload(e)}
+                />
+                <button
+                  type="button"
+                  disabled={uploadingPhoto || images.length >= 8}
+                  onClick={() => galleryInputRef.current?.click()}
+                  className="min-h-[44px] px-4 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-black text-zinc-900 dark:text-white inline-flex items-center gap-2 disabled:opacity-50"
+                >
+                  {uploadingPhoto ? (
+                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <ImagePlus className="w-4 h-4" aria-hidden="true" />
+                  )}
+                  <span>Add Photo</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {images.map((url, idx) => (
+                  <div
+                    key={`${url}-${idx}`}
+                    className="relative aspect-video rounded-2xl overflow-hidden border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={url}
+                      alt={`${turf.name} photo ${idx + 1}`}
+                      className="w-full h-full object-cover"
+                    />
+                    {images.length > 1 && (
+                      <button
+                        type="button"
+                        aria-label={`Remove turf photo ${idx + 1}`}
+                        onClick={() =>
+                          setImages((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        className="absolute top-1.5 right-1.5 min-w-[44px] min-h-[44px] rounded-full bg-black/75 text-white flex items-center justify-center hover:bg-red-600"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {turfConfigMsg && (
+            <div
+              role="status"
+              className="p-3 rounded-2xl bg-lime-50 dark:bg-lime-900/20 border border-lime-300 dark:border-lime-800 flex items-center gap-2 text-xs font-bold text-lime-900 dark:text-lime-200"
+            >
+              <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{turfConfigMsg}</span>
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={savingTurfConfig || uploadingPhoto}
+            className="min-h-[44px] px-6 py-3 rounded-2xl bg-[#d9f99d] hover:bg-lime-300 text-zinc-950 font-black text-xs uppercase tracking-wider inline-flex items-center gap-2 shadow-sm disabled:opacity-50"
+          >
+            {savingTurfConfig ? (
+              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Save className="w-4 h-4" aria-hidden="true" />
+            )}
+            <span>{savingTurfConfig ? "Saving..." : "Save Sports & Pricing"}</span>
+          </button>
+        </form>
+      )}
 
       {confirmDelete && (
         <div

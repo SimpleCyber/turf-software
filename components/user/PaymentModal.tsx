@@ -163,7 +163,7 @@ export default function PaymentModal({
 
           {/* QR Code & UPI Section */}
           <div className="flex flex-col items-center bg-zinc-50 dark:bg-zinc-900/50 p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800">
-            <div className="bg-white p-2.5 rounded-2xl shadow-sm border border-zinc-200 mb-3">
+            <div className="bg-white p-2.5 rounded-2xl shadow-sm border border-zinc-200 mb-3 overflow-hidden">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={qrImageUrl || generatedQrUrl}

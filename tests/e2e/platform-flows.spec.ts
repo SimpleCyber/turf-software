@@ -144,17 +144,19 @@ test.describe("Multi-tenant SaaS E2E platform flows", () => {
     await expect(page.locator("#turf-slug-status")).toContainText(
       /is available/i,
     );
+    await page.getByRole("button", { name: /^Next$/i }).click();
 
-    // Trigger Auto-Detect Location fallback safely (no live geolocation needed)
+    // Section 2: Trigger Auto-Detect Location fallback safely (no live geolocation needed)
     await page.getByRole("button", { name: /Auto-Detect Location/i }).click();
     await page.locator("#turf-address").fill("45 Baner Link Road");
     await page.locator("#turf-city").fill("Pune");
     await page.locator("#turf-state").fill("Maharashtra");
     await page.locator("#turf-postal-code").fill("411045");
+    await page.getByRole("button", { name: /^Next$/i }).click();
 
-    // Section 3: Sports & Courts
+    // Section 3: Sports & Hourly Pricing
     await page.getByRole("button", { name: "Cricket" }).click();
-    await page.locator("#turf-court-count").fill("2");
+    await page.getByRole("button", { name: /^Next$/i }).click();
 
     // Section 4: Upload Turf Photo
     await page.locator("#turf-images-input").setInputFiles({
@@ -163,12 +165,20 @@ test.describe("Multi-tenant SaaS E2E platform flows", () => {
       buffer: TINY_PNG_BYTES,
     });
     await expect(page.getByAltText("Uploaded turf photo 1")).toBeVisible();
+    await page.getByRole("button", { name: /^Next$/i }).click();
 
-    // Section 5: Admin details, UPI & QR
-    await page.locator("#admin-email").fill("ops@emeraldkick.in");
+    // Section 5: Hours & Timezone
+    await page.getByRole("button", { name: /^Next$/i }).click();
+
+    // Section 6: Admin Contact (Google email is read-only)
+    await expect(page.locator("#admin-email")).toHaveValue(
+      "owner@turf.in",
+    );
     await page.locator("#admin-phone").fill("9876543219");
+    await page.getByRole("button", { name: /^Next$/i }).click();
+
+    // Section 7: Customer UPI & QR
     await page.locator("#upi-id").fill("emeraldkick@okicici");
-    await page.locator("#advance-fee").fill("100");
     await page.locator("#qr-upload-input").setInputFiles({
       name: "turf-qr.png",
       mimeType: "image/png",
@@ -186,7 +196,7 @@ test.describe("Multi-tenant SaaS E2E platform flows", () => {
     expect(submittedOnboarding).toMatchObject({
       name: "Emerald Kick Arena",
       slug: "emerald-kick-arena",
-      courtCount: 2,
+      courtCount: 1,
       paymentConfig: {
         upiId: "emeraldkick@okicici",
         advancePaymentAmount: 100,

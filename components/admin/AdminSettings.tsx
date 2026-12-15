@@ -5,7 +5,6 @@ import {
   AlertCircle,
   Check,
   Copy,
-  ImagePlus,
   Loader2,
   QrCode,
   Save,
@@ -13,7 +12,7 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
-import NumericInput from "@/components/NumericInput";
+import HourSelect from "@/components/HourSelect";
 import UpiConfirmModal from "@/components/admin/UpiConfirmModal";
 import { uploadImageFile } from "@/services/onboardingService";
 import {
@@ -21,7 +20,6 @@ import {
   type SerializedTurf,
   type UpdateTurfSettingsPatch,
 } from "@/services/settingsService";
-import type { SportType } from "@/types/firebase";
 
 interface AdminSettingsProps {
   turf: SerializedTurf;
@@ -29,12 +27,6 @@ interface AdminSettingsProps {
   canManageQrUpi: boolean;
   onSaved: (updatedTurf: SerializedTurf) => void;
 }
-
-const SPORTS_OPTIONS: { value: SportType; label: string }[] = [
-  { value: "FOOTBALL", label: "Football" },
-  { value: "CRICKET", label: "Cricket" },
-  { value: "BADMINTON", label: "Badminton" },
-];
 
 const TIMEZONE_OPTIONS = [
   "Asia/Kolkata",
@@ -65,13 +57,9 @@ export default function AdminSettings({
   const [city, setCity] = useState(turf.location?.city ?? "");
   const [stateName, setStateName] = useState(turf.location?.state ?? "");
   const [postalCode, setPostalCode] = useState(turf.location?.postalCode ?? "");
-  const [availableSports, setAvailableSports] = useState<SportType[]>(
-    turf.availableSports ?? ["FOOTBALL"],
-  );
   const [facilitiesText, setFacilitiesText] = useState(
     (turf.facilities ?? []).join(", "),
   );
-  const [images, setImages] = useState<string[]>(turf.images ?? []);
   const [adminEmail, setAdminEmail] = useState(turf.adminDetails?.email ?? "");
   const [adminPhone, setAdminPhone] = useState(turf.adminDetails?.phone ?? "");
   const [openHour, setOpenHour] = useState(turf.operatingHours?.openHour ?? 6);
@@ -79,30 +67,17 @@ export default function AdminSettings({
     Math.min(24, turf.operatingHours?.closeHour ?? 24),
   );
   const [timezone, setTimezone] = useState(turf.timezone || "Asia/Kolkata");
-  const [priceFootball, setPriceFootball] = useState(
-    turf.pricingDefaults?.football ?? 400,
-  );
-  const [priceCricket, setPriceCricket] = useState(
-    turf.pricingDefaults?.cricket ?? 400,
-  );
-  const [priceBadminton, setPriceBadminton] = useState(
-    turf.pricingDefaults?.badminton ?? 300,
-  );
 
   // Payment config state (only edited/sent when canManageQrUpi)
   const [upiId, setUpiId] = useState(turf.paymentConfig?.upiId ?? "");
   const [initialUpiId, setInitialUpiId] = useState(
     turf.paymentConfig?.upiId ?? "",
   );
-  const [advancePayment, setAdvancePayment] = useState(
-    turf.paymentConfig?.advancePaymentAmount ?? 70,
-  );
   const [qrImageUrl, setQrImageUrl] = useState(
     turf.paymentConfig?.qrImageUrl ?? "",
   );
 
   const [uploadingQr, setUploadingQr] = useState(false);
-  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [saving, setSaving] = useState(false);
   const [isUpiConfirmOpen, setIsUpiConfirmOpen] = useState(false);
   const [copiedSlug, setCopiedSlug] = useState(false);
@@ -110,7 +85,6 @@ export default function AdminSettings({
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const qrInputRef = useRef<HTMLInputElement>(null);
-  const galleryInputRef = useRef<HTMLInputElement>(null);
 
   const handleCopySlug = async () => {
     try {
@@ -121,26 +95,6 @@ export default function AdminSettings({
       setTimeout(() => setCopiedSlug(false), 2000);
     } catch {
       // ignore clipboard errors
-    }
-  };
-
-  const handleGalleryUpload = async (
-    e: React.ChangeEvent<HTMLInputElement>,
-  ) => {
-    const file = e.target.files?.[0];
-    if (!file || !canManageSettings) return;
-    setUploadingPhoto(true);
-    setError(null);
-    try {
-      const { url } = await uploadImageFile(file, "turf_images");
-      setImages((prev) => [...prev, url].slice(0, 8));
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to upload turf image.",
-      );
-    } finally {
-      setUploadingPhoto(false);
-      if (galleryInputRef.current) galleryInputRef.current.value = "";
     }
   };
 
@@ -162,12 +116,6 @@ export default function AdminSettings({
     }
   };
 
-  const toggleSport = (sport: SportType) => {
-    setAvailableSports((prev) =>
-      prev.includes(sport) ? prev.filter((s) => s !== sport) : [...prev, sport],
-    );
-  };
-
   const performSave = async () => {
     setError(null);
     setSuccessMsg(null);
@@ -181,14 +129,6 @@ export default function AdminSettings({
       }
       if (address.trim().length < 3 || city.trim().length < 2) {
         setError("Address and city are required.");
-        return;
-      }
-      if (availableSports.length === 0) {
-        setError("Select at least one sport.");
-        return;
-      }
-      if (images.length === 0) {
-        setError("At least one turf image is required.");
         return;
       }
       if (closeHour <= openHour) {
@@ -213,27 +153,20 @@ export default function AdminSettings({
         ...(turf.location?.lng !== undefined ? { lng: turf.location.lng } : {}),
         source: turf.location?.source ?? "manual",
       };
-      patch.availableSports = availableSports;
       patch.facilities = facilities;
-      patch.images = images;
       patch.adminDetails = {
         email: adminEmail.trim().toLowerCase(),
         phone: adminPhone.trim(),
       };
       patch.operatingHours = { openHour, closeHour };
       patch.timezone = timezone;
-      patch.pricingDefaults = {
-        football: priceFootball,
-        cricket: priceCricket,
-        badminton: priceBadminton,
-      };
     }
 
     // Strictly omit `paymentConfig` whenever `!canManageQrUpi`!
     if (canManageQrUpi) {
       patch.paymentConfig = {
         upiId: upiId.trim(),
-        advancePaymentAmount: advancePayment,
+        advancePaymentAmount: turf.paymentConfig?.advancePaymentAmount ?? 0,
         qrImageUrl: qrImageUrl.trim(),
       };
     }
@@ -514,32 +447,6 @@ export default function AdminSettings({
                 </div>
               </div>
 
-              <fieldset className="space-y-2">
-                <legend className="text-xs font-bold text-zinc-700 dark:text-zinc-300">
-                  Available Sports
-                </legend>
-                <div className="flex flex-wrap gap-2">
-                  {SPORTS_OPTIONS.map((sp) => {
-                    const active = availableSports.includes(sp.value);
-                    return (
-                      <button
-                        key={sp.value}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => toggleSport(sp.value)}
-                        className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-black border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 ${
-                          active
-                            ? "bg-[#d9f99d] border-lime-500 text-zinc-950"
-                            : "bg-zinc-50 dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300"
-                        }`}
-                      >
-                        {sp.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </fieldset>
-
               <div>
                 <label
                   htmlFor="settings-facilities"
@@ -558,162 +465,39 @@ export default function AdminSettings({
               </div>
 
               {/* Operating Hours */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label
-                    htmlFor="settings-open-hour"
-                    className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1"
-                  >
-                    Opening Hour
-                  </label>
-                  <select
-                    id="settings-open-hour"
-                    value={openHour}
-                    onChange={(e) => {
-                      const nextOpen = Number(e.target.value);
-                      setOpenHour(nextOpen);
-                      if (closeHour <= nextOpen) {
-                        setCloseHour(Math.min(24, nextOpen + 1));
-                      }
-                    }}
-                    className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-sm font-bold text-zinc-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
-                  >
-                    {Array.from({ length: 24 }, (_, h) => (
-                      <option key={h} value={h}>
-                        {String(h).padStart(2, "0")}:00
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <HourSelect
+                  id="settings-open-hour"
+                  label="Opening Hour"
+                  value={openHour}
+                  options={Array.from({ length: 24 }, (_, h) => ({
+                    value: h,
+                    label: `${String(h).padStart(2, "0")}:00`,
+                  }))}
+                  onChange={(nextOpen) => {
+                    setOpenHour(nextOpen);
+                    if (closeHour <= nextOpen) {
+                      setCloseHour(Math.min(24, nextOpen + 1));
+                    }
+                  }}
+                />
 
-                <div>
-                  <label
-                    htmlFor="settings-close-hour"
-                    className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1"
-                  >
-                    Closing Hour
-                  </label>
-                  <select
-                    id="settings-close-hour"
-                    value={closeHour}
-                    onChange={(e) => setCloseHour(Number(e.target.value))}
-                    className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-sm font-bold text-zinc-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
-                  >
-                    {Array.from({ length: 24 - openHour }, (_, i) => {
-                      const h = openHour + i + 1;
-                      return (
-                        <option key={h} value={h}>
-                          {h === 24
-                            ? "00:00 (Midnight)"
-                            : `${String(h).padStart(2, "0")}:00`}
-                        </option>
-                      );
-                    })}
-                  </select>
-                </div>
-              </div>
-
-              {/* Default Hourly Pricing */}
-              <div className="grid sm:grid-cols-3 gap-3">
-                <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-200 dark:border-zinc-700">
-                  <label
-                    htmlFor="settings-price-football"
-                    className="block text-[11px] font-black uppercase text-zinc-700 dark:text-zinc-300 mb-1"
-                  >
-                    Football Default (₹/hr)
-                  </label>
-                  <NumericInput
-                    id="settings-price-football"
-                    value={priceFootball}
-                    onChange={setPriceFootball}
-                    className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-base"
-                  />
-                </div>
-                <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-200 dark:border-zinc-700">
-                  <label
-                    htmlFor="settings-price-cricket"
-                    className="block text-[11px] font-black uppercase text-zinc-700 dark:text-zinc-300 mb-1"
-                  >
-                    Cricket Default (₹/hr)
-                  </label>
-                  <NumericInput
-                    id="settings-price-cricket"
-                    value={priceCricket}
-                    onChange={setPriceCricket}
-                    className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-base"
-                  />
-                </div>
-                <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-200 dark:border-zinc-700">
-                  <label
-                    htmlFor="settings-price-badminton"
-                    className="block text-[11px] font-black uppercase text-zinc-700 dark:text-zinc-300 mb-1"
-                  >
-                    Badminton Default (₹/hr)
-                  </label>
-                  <NumericInput
-                    id="settings-price-badminton"
-                    value={priceBadminton}
-                    onChange={setPriceBadminton}
-                    className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-base"
-                  />
-                </div>
-              </div>
-
-              {/* Turf Gallery Images (via /api/upload) */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300">
-                    Turf Photos ({images.length}/8)
-                  </span>
-                  <input
-                    ref={galleryInputRef}
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    className="hidden"
-                    onChange={(e) => void handleGalleryUpload(e)}
-                  />
-                  <button
-                    type="button"
-                    disabled={uploadingPhoto || images.length >= 8}
-                    onClick={() => galleryInputRef.current?.click()}
-                    className="min-h-[44px] px-4 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-black text-zinc-900 dark:text-white inline-flex items-center gap-2 disabled:opacity-50"
-                  >
-                    {uploadingPhoto ? (
-                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                    ) : (
-                      <ImagePlus className="w-4 h-4" aria-hidden="true" />
-                    )}
-                    <span>Add Turf Photo</span>
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  {images.map((url, idx) => (
-                    <div
-                      key={`${url}-${idx}`}
-                      className="relative aspect-video rounded-2xl overflow-hidden border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800"
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={url}
-                        alt={`${turf.name} photo ${idx + 1}`}
-                        className="w-full h-full object-cover"
-                      />
-                      {images.length > 1 && (
-                        <button
-                          type="button"
-                          aria-label={`Remove turf photo ${idx + 1}`}
-                          onClick={() =>
-                            setImages((prev) => prev.filter((_, i) => i !== idx))
-                          }
-                          className="absolute top-1.5 right-1.5 min-w-[44px] min-h-[44px] rounded-full bg-black/75 text-white flex items-center justify-center hover:bg-red-600"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
+                <HourSelect
+                  id="settings-close-hour"
+                  label="Closing Hour"
+                  value={Math.min(24, closeHour)}
+                  options={Array.from({ length: 24 - openHour }, (_, i) => {
+                    const h = openHour + i + 1;
+                    return {
+                      value: h,
+                      label:
+                        h === 24
+                          ? "00:00 (Midnight)"
+                          : `${String(h).padStart(2, "0")}:00`,
+                    };
+                  })}
+                  onChange={(val) => setCloseHour(val)}
+                />
               </div>
             </div>
           )}
@@ -744,38 +528,21 @@ export default function AdminSettings({
             </div>
           ) : (
             <div className="space-y-5">
-              <div className="grid sm:grid-cols-2 gap-4">
-                <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-200 dark:border-zinc-700">
-                  <label
-                    htmlFor="settings-upi-id"
-                    className="block text-[11px] font-black uppercase text-zinc-700 dark:text-zinc-300 mb-1"
-                  >
-                    UPI ID *
-                  </label>
-                  <input
-                    id="settings-upi-id"
-                    type="text"
-                    value={upiId}
-                    onChange={(e) => setUpiId(e.target.value)}
-                    placeholder="turfname@okaxis"
-                    className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-sm"
-                  />
-                </div>
-
-                <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-200 dark:border-zinc-700">
-                  <label
-                    htmlFor="settings-advance-amount"
-                    className="block text-[11px] font-black uppercase text-zinc-700 dark:text-zinc-300 mb-1"
-                  >
-                    Advance Booking Fee (₹)
-                  </label>
-                  <NumericInput
-                    id="settings-advance-amount"
-                    value={advancePayment}
-                    onChange={setAdvancePayment}
-                    className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-base"
-                  />
-                </div>
+              <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl px-4 py-3 border border-zinc-200 dark:border-zinc-700">
+                <label
+                  htmlFor="settings-upi-id"
+                  className="block text-[11px] font-black uppercase text-zinc-700 dark:text-zinc-300 mb-1"
+                >
+                  UPI ID *
+                </label>
+                <input
+                  id="settings-upi-id"
+                  type="text"
+                  value={upiId}
+                  onChange={(e) => setUpiId(e.target.value)}
+                  placeholder="turfname@okaxis"
+                  className="w-full bg-transparent font-black text-zinc-900 dark:text-white outline-none text-sm"
+                />
               </div>
 
               <div>
@@ -792,12 +559,14 @@ export default function AdminSettings({
                 <div className="bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl p-4 border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-4">
                   <div className="flex items-center gap-3 min-w-0">
                     {qrImageUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={qrImageUrl}
-                        alt="Uploaded payment QR code"
-                        className="w-14 h-14 rounded-xl object-contain bg-white p-1 border border-zinc-200 shrink-0"
-                      />
+                      <div className="w-14 h-14 rounded-xl bg-white p-1 border border-zinc-200 shrink-0 overflow-hidden flex items-center justify-center">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={qrImageUrl}
+                          alt="Uploaded payment QR code"
+                          className="w-full h-full object-contain rounded-lg"
+                        />
+                      </div>
                     ) : (
                       <div className="w-14 h-14 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center shrink-0">
                         <QrCode className="w-6 h-6 text-zinc-600 dark:text-zinc-300" aria-hidden="true" />
@@ -851,7 +620,7 @@ export default function AdminSettings({
           <div className="flex justify-end">
             <button
               type="submit"
-              disabled={saving || uploadingPhoto || uploadingQr}
+              disabled={saving || uploadingQr}
               className="w-full sm:w-auto min-h-[48px] px-10 bg-[#d9f99d] hover:bg-lime-300 rounded-2xl inline-flex items-center justify-center gap-2.5 shadow-md active:scale-[0.98] transition-all disabled:opacity-50 text-xs font-black uppercase text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-700"
             >
               {saving ? (

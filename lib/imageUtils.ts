@@ -67,7 +67,8 @@ export async function compressImageToFile(
   file: File,
   options: { maxDimension?: number; quality?: number; targetBytes?: number } = {},
 ): Promise<File> {
-  const validation = validateImageFile(file);
+  // Validate MIME type & non-empty file first; allow oversized images so we can compress them below MAX_UPLOAD_IMAGE_BYTES
+  const validation = validateImageFile(file, Number.MAX_SAFE_INTEGER);
   if (!validation.valid) {
     throw new Error(validation.error || "Invalid image file");
   }
@@ -113,33 +114,47 @@ export async function compressImageToFile(
           file.type === "image/png" ? "image/png" : "image/jpeg";
         const initialQuality = options.quality ?? 0.85;
 
-        const encode = (q: number) => {
+        const encode = (q: number, fmt: "image/png" | "image/jpeg") => {
           canvas.toBlob(
             (blob) => {
               if (!blob) {
                 reject(new Error("Image compression failed."));
                 return;
               }
-              if (
-                blob.size > targetBytes &&
-                outputType === "image/jpeg" &&
-                q > 0.35
-              ) {
-                encode(Math.max(0.35, q - 0.15));
+              if (blob.size > targetBytes && fmt === "image/png") {
+                // PNG ignores quality; fall back to JPEG compression to get under limit
+                encode(initialQuality, "image/jpeg");
                 return;
               }
-              const ext = outputType === "image/png" ? "png" : "jpg";
+              if (
+                blob.size > targetBytes &&
+                fmt === "image/jpeg" &&
+                q > 0.35
+              ) {
+                encode(Math.max(0.35, q - 0.15), "image/jpeg");
+                return;
+              }
+              const ext = fmt === "image/png" ? "png" : "jpg";
               const baseName = file.name.replace(/\.[^.]+$/, "") || "upload";
-              resolve(
-                new File([blob], `${baseName}.${ext}`, { type: outputType }),
-              );
+              const compressed = new File([blob], `${baseName}.${ext}`, {
+                type: fmt,
+              });
+              if (compressed.size > MAX_UPLOAD_IMAGE_BYTES) {
+                reject(
+                  new Error(
+                    "Image is still above 5.0 MB after compression. Please choose a smaller image.",
+                  ),
+                );
+                return;
+              }
+              resolve(compressed);
             },
-            outputType,
+            fmt,
             q,
           );
         };
 
-        encode(initialQuality);
+        encode(initialQuality, outputType);
       };
       img.onerror = () => reject(new Error("Failed to decode selected image."));
       img.src = String(event.target?.result ?? "");

@@ -341,6 +341,31 @@ export async function getTurfsByIds(
 /**
  * Fetches a cursor-paginated page of published turfs (`limit <= 50`).
  */
+function isMissingIndexError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const err = error as { code?: unknown; message?: unknown };
+  const msg = typeof err.message === "string" ? err.message.toLowerCase() : "";
+  return (
+    err.code === 9 ||
+    err.code === "failed-precondition" ||
+    msg.includes("requires an index") ||
+    msg.includes("failed_precondition")
+  );
+}
+
+function toEpochMs(value: unknown): number {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (
+    value &&
+    typeof value === "object" &&
+    "toMillis" in value &&
+    typeof (value as { toMillis?: unknown }).toMillis === "function"
+  ) {
+    return (value as { toMillis: () => number }).toMillis();
+  }
+  return 0;
+}
+
 export async function getPublishedTurfsPage(options: {
   limit?: number;
   cursor?: string | null;
@@ -351,22 +376,54 @@ export async function getPublishedTurfsPage(options: {
 }> {
   const db = requireAdminDb();
   const pageSize = clampPageSize(options.limit, DEFAULT_PUBLIC_PAGE_SIZE);
-  let query = db
-    .collection("turfs")
-    .where("status", "==", "published")
-    .orderBy("createdAt", "desc")
-    .limit(pageSize + 1);
+  let pageDocs: FirebaseFirestore.QueryDocumentSnapshot[] = [];
+  let hasMore = false;
 
-  if (options.cursor) {
-    const cursorSnap = await db.collection("turfs").doc(options.cursor).get();
-    if (cursorSnap.exists) {
-      query = query.startAfter(cursorSnap);
+  try {
+    let query = db
+      .collection("turfs")
+      .where("status", "==", "published")
+      .orderBy("createdAt", "desc")
+      .limit(pageSize + 1);
+
+    if (options.cursor) {
+      const cursorSnap = await db.collection("turfs").doc(options.cursor).get();
+      if (cursorSnap.exists) {
+        query = query.startAfter(cursorSnap);
+      }
     }
-  }
 
-  const snap = await query.get();
-  const hasMore = snap.docs.length > pageSize;
-  const pageDocs = hasMore ? snap.docs.slice(0, pageSize) : snap.docs;
+    const snap = await query.get();
+    hasMore = snap.docs.length > pageSize;
+    pageDocs = hasMore ? snap.docs.slice(0, pageSize) : snap.docs;
+  } catch (err) {
+    if (!isMissingIndexError(err)) {
+      throw err;
+    }
+
+    // Fallback when composite index (status + createdAt) is not deployed yet
+    const fallbackSnap = await db
+      .collection("turfs")
+      .where("status", "==", "published")
+      .limit(100)
+      .get();
+
+    const sortedDocs = [...fallbackSnap.docs].sort((a, b) => {
+      const aCreated = toEpochMs((a.data() as TurfDocument).createdAt);
+      const bCreated = toEpochMs((b.data() as TurfDocument).createdAt);
+      return bCreated - aCreated;
+    });
+
+    let startIdx = 0;
+    if (options.cursor) {
+      const idx = sortedDocs.findIndex((d) => d.id === options.cursor);
+      if (idx >= 0) startIdx = idx + 1;
+    }
+
+    const sliced = sortedDocs.slice(startIdx, startIdx + pageSize + 1);
+    hasMore = sliced.length > pageSize;
+    pageDocs = hasMore ? sliced.slice(0, pageSize) : sliced;
+  }
   const search = options.q?.trim().toLowerCase() ?? "";
 
   const filteredDocs = search

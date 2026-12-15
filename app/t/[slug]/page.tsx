@@ -258,7 +258,7 @@ export default function TurfBookingPage() {
       setIsLoginModalOpen(true);
       return;
     }
-    if (userData && !userData.phone) {
+    if (!userData?.phone) {
       setShowPhonePrompt(true);
       return;
     }
@@ -279,7 +279,7 @@ export default function TurfBookingPage() {
       setIsLoginModalOpen(true);
       return;
     }
-    if (userData && !userData.phone) {
+    if (!userData?.phone) {
       setShowPhonePrompt(true);
       return;
     }
@@ -410,34 +410,6 @@ export default function TurfBookingPage() {
 
   return (
     <div className="min-h-screen bg-[#f8fafc] dark:bg-zinc-950 text-zinc-900 dark:text-white">
-      <header className="sticky top-0 z-30 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md border-b border-zinc-200 dark:border-zinc-800">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-          <Link
-            href="/"
-            className="min-h-[44px] inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-black text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
-          >
-            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-            <span>All Turfs</span>
-          </Link>
-
-          <nav aria-label="Venue page actions" className="flex items-center gap-2">
-            {user ? (
-              <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300 px-3 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 truncate max-w-[160px]">
-                {userData?.name || user.displayName || user.email}
-              </span>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setIsLoginModalOpen(true)}
-                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#d9f99d] hover:bg-lime-300 text-zinc-950 text-xs font-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-700"
-              >
-                Sign In
-              </button>
-            )}
-          </nav>
-        </div>
-      </header>
-
       <main className="max-w-5xl mx-auto px-4 sm:px-6 py-6 pb-20 space-y-6">
         {turfLoading ? (
           <div className="space-y-6 animate-pulse" aria-busy="true">

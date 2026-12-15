@@ -1,24 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Building2,
-  Clock,
-  Home as HomeIcon,
   Loader2,
-  LogIn,
-  ShieldCheck,
   User as UserIcon,
 } from "lucide-react";
 import type { Booking, TurfSummaryCard } from "./types";
-import { DEFAULT_TURF_IMAGE, PLATFORM_NAME } from "./constants";
+import { DEFAULT_TURF_IMAGE } from "./constants";
 import BottomNav from "@/components/user/BottomNav";
 import HomeView from "@/components/user/HomeView";
 import HistoryView from "@/components/user/HistoryView";
 import ProfileView from "@/components/ProfileView";
 import LoginModal from "@/components/LoginModal";
+import PhoneModal from "@/components/user/PhoneModal";
 import ReviewModal from "@/components/ReviewModal";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRecentTurfs } from "@/hooks/useRecentTurfs";
@@ -86,6 +82,7 @@ export default function HomePage() {
   const router = useRouter();
   const {
     user,
+    userData,
     loading: authLoading,
     isSuperAdmin,
     isNewUser,
@@ -128,7 +125,7 @@ export default function HomePage() {
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedQuery(searchQuery.trim());
-    }, 250);
+    }, 600);
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
@@ -244,103 +241,6 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen bg-[#f8fafc] dark:bg-zinc-950 font-sans text-zinc-900 dark:text-white">
-      {/* Semantic Top Header & Navigation */}
-      <header className="sticky top-0 z-30 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md border-b border-zinc-200 dark:border-zinc-800">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={() => setView("home")}
-            className="min-h-[44px] flex items-center gap-2.5 text-left rounded-xl px-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
-          >
-            <span className="w-9 h-9 rounded-xl bg-[#d9f99d] text-zinc-950 flex items-center justify-center font-black text-base shadow-sm">
-              T
-            </span>
-            <span className="font-black text-lg tracking-tight">
-              {PLATFORM_NAME}
-            </span>
-          </button>
-
-          <nav
-            aria-label="Primary navigation"
-            className="flex items-center gap-1.5 sm:gap-2"
-          >
-            <button
-              type="button"
-              onClick={() => setView("home")}
-              aria-current={view === "home" ? "page" : undefined}
-              className={`hidden md:inline-flex min-h-[44px] items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 ${
-                view === "home"
-                  ? "bg-[#1e293b] text-lime-400"
-                  : "text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-              }`}
-            >
-              <HomeIcon className="w-4 h-4" aria-hidden="true" />
-              <span>Home</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setView("history")}
-              aria-current={view === "history" ? "page" : undefined}
-              className={`hidden md:inline-flex min-h-[44px] items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 ${
-                view === "history"
-                  ? "bg-[#1e293b] text-lime-400"
-                  : "text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-              }`}
-            >
-              <Clock className="w-4 h-4" aria-hidden="true" />
-              <span>My Bookings</span>
-            </button>
-
-            {adminTurfs.length > 0 && (
-              <Link
-                href="/admin"
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-black text-zinc-900 dark:text-white hover:border-lime-500 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 whitespace-nowrap"
-              >
-                <Building2 className="w-4 h-4" aria-hidden="true" />
-                <span>Admin</span>
-              </Link>
-            )}
-
-            {isSuperAdmin && (
-              <Link
-                href="/super-admin"
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-black text-zinc-900 dark:text-white hover:border-lime-500 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 whitespace-nowrap"
-              >
-                <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-                <span>Inspector</span>
-              </Link>
-            )}
-
-            {user ? (
-              <button
-                type="button"
-                onClick={() => setView("profile")}
-                aria-label="Open Profile"
-                aria-current={view === "profile" ? "page" : undefined}
-                className={`hidden md:inline-flex min-h-[44px] items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 ${
-                  view === "profile"
-                    ? "bg-[#1e293b] text-lime-400"
-                    : "text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                }`}
-              >
-                <UserIcon className="w-4 h-4" aria-hidden="true" />
-                <span>Profile</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setIsLoginModalOpen(true)}
-                className="hidden md:inline-flex min-h-[44px] items-center gap-1.5 px-3.5 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs font-black text-zinc-900 dark:text-white hover:border-lime-500 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
-              >
-                <LogIn className="w-4 h-4" aria-hidden="true" />
-                <span>Sign In</span>
-              </button>
-            )}
-          </nav>
-        </div>
-      </header>
-
       <main>
         {view === "home" && (
           <HomeView
@@ -399,6 +299,10 @@ export default function HomePage() {
         isOpen={isLoginModalOpen}
         onClose={() => setIsLoginModalOpen(false)}
       />
+
+      {user && userData && !userData.phone && !isNewUser && !isSuperAdmin && (
+        <PhoneModal />
+      )}
 
       {user && isNewUser && !isSuperAdmin && adminTurfs.length === 0 && (
         <div

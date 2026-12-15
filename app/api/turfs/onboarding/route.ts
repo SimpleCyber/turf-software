@@ -143,6 +143,11 @@ export async function POST(request: Request) {
       tx.set(turfRef, turfDoc);
       tx.set(memberRef, memberDoc);
       tx.set(adminTurfRef, adminTurfDoc);
+      tx.set(
+        db.collection("users").doc(user.uid),
+        { phone: parsed.adminDetails.phone, updatedAt: now },
+        { merge: true },
+      );
 
       const courtType = resolveDefaultCourtType(parsed.availableSports);
       const isSingleGround =

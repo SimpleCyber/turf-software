@@ -5,6 +5,8 @@ import Image from "next/image";
 import Link from "next/link";
 import {
   AlertCircle,
+  ArrowLeft,
+  ArrowRight,
   Check,
   CheckCircle2,
   Compass,
@@ -28,6 +30,7 @@ import {
   type OnboardingResponse,
 } from "@/services/onboardingService";
 import { checkSlugAvailability } from "@/services/turfService";
+import HourSelect from "@/components/HourSelect";
 import type { SportType } from "@/types/firebase";
 
 const PRESET_FACILITIES = [
@@ -55,6 +58,18 @@ const TIMEZONE_OPTIONS = [
   "America/New_York",
 ] as const;
 
+type WizardStep = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
+const WIZARD_STEPS: ReadonlyArray<{ step: WizardStep; title: string }> = [
+  { step: 1, title: "Turf Name & URL" },
+  { step: 2, title: "Turf Location" },
+  { step: 3, title: "Sports & Pricing" },
+  { step: 4, title: "Facilities & Photos" },
+  { step: 5, title: "Hours & Timezone" },
+  { step: 6, title: "Admin Contact" },
+  { step: 7, title: "UPI & QR Setup" },
+];
+
 const SLUG_REGEX = /^[a-z0-9-]{3,40}$/;
 const UPI_REGEX = /^[a-zA-Z0-9.\-_]{2,}@[a-zA-Z]{2,}$/;
 const PHONE_10_REGEX = /^\d{10}$/;
@@ -77,13 +92,11 @@ interface FormErrors {
   address?: string;
   city?: string;
   availableSports?: string;
-  courtCount?: string;
   pricing?: string;
   images?: string;
   adminEmail?: string;
   adminPhone?: string;
   upiId?: string;
-  advancePaymentAmount?: string;
   operatingHours?: string;
   submit?: string;
 }
@@ -91,6 +104,9 @@ interface FormErrors {
 export default function OnboardingWizard() {
   const { user, userData, loading: authLoading, loginWithGoogle, refreshAuthData } =
     useAuth();
+
+  // Multi-step wizard state (1..5) so users complete one focused chunk at a time
+  const [currentStep, setCurrentStep] = useState<WizardStep>(1);
 
   // Turf identity & slug
   const [name, setName] = useState("");
@@ -113,11 +129,10 @@ export default function OnboardingWizard() {
   const [detectingLocation, setDetectingLocation] = useState(false);
   const [locationFeedback, setLocationFeedback] = useState<string>("");
 
-  // Sports, courts & pricing
+  // Sports & pricing (courts/grounds are configured after onboarding in Admin)
   const [availableSports, setAvailableSports] = useState<SportType[]>([
     "FOOTBALL",
   ]);
-  const [courtCount, setCourtCount] = useState<number>(1);
   const [priceFootball, setPriceFootball] = useState<number>(800);
   const [priceCricket, setPriceCricket] = useState<number>(800);
   const [priceBadminton, setPriceBadminton] = useState<number>(400);
@@ -138,13 +153,11 @@ export default function OnboardingWizard() {
   const [timezone, setTimezone] = useState<string>("Asia/Kolkata");
 
   // Admin & UPI/QR config
-  const [adminEmail, setAdminEmail] = useState<string | null>(null);
   const [adminPhone, setAdminPhone] = useState<string | null>(null);
   const [upiId, setUpiId] = useState("");
   const [qrImageUrl, setQrImageUrl] = useState("");
   const [uploadingQr, setUploadingQr] = useState(false);
   const [qrError, setQrError] = useState("");
-  const [advancePaymentAmount, setAdvancePaymentAmount] = useState<number>(70);
 
   // Form submission & auth state
   const [errors, setErrors] = useState<FormErrors>({});
@@ -157,9 +170,12 @@ export default function OnboardingWizard() {
   const imageInputRef = useRef<HTMLInputElement>(null);
   const qrInputRef = useRef<HTMLInputElement>(null);
   const slugCheckSeqRef = useRef(0);
+  const lastCheckedSlugRef = useRef("");
+  const slugTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hasAutoDetectedRef = useRef(false);
 
-  // Sync default admin email/phone once user signs in without clobbering manual edits
-  const effectiveAdminEmail = adminEmail ?? user?.email ?? "";
+  // Admin email comes directly from the signed-in Google account; phone syncs once loaded
+  const effectiveAdminEmail = user?.email ?? "";
   const effectiveAdminPhone = adminPhone ?? userData?.phone ?? "";
 
   const verifySlug = useCallback(async (candidate: string) => {
@@ -167,6 +183,7 @@ export default function OnboardingWizard() {
     if (!clean) {
       setSlugStatus("idle");
       setSlugMessage("");
+      lastCheckedSlugRef.current = "";
       return;
     }
     if (!SLUG_REGEX.test(clean)) {
@@ -174,6 +191,10 @@ export default function OnboardingWizard() {
       setSlugMessage(
         "Use 3–40 lowercase letters, numbers, or hyphens only.",
       );
+      lastCheckedSlugRef.current = "";
+      return;
+    }
+    if (lastCheckedSlugRef.current === clean) {
       return;
     }
 
@@ -185,6 +206,7 @@ export default function OnboardingWizard() {
       const result = await checkSlugAvailability(clean);
       if (requestId !== slugCheckSeqRef.current) return;
 
+      lastCheckedSlugRef.current = clean;
       if (result.available) {
         setSlugStatus("available");
         setSlugMessage(`"${result.slug}" is available`);
@@ -200,12 +222,41 @@ export default function OnboardingWizard() {
   }, []);
 
   useEffect(() => {
-    if (!slug.trim()) return;
-    const timer = setTimeout(() => {
-      void verifySlug(slug);
-    }, 350);
-    return () => clearTimeout(timer);
+    const clean = slug.trim().toLowerCase();
+    if (!clean) {
+      setSlugStatus("idle");
+      setSlugMessage("");
+      lastCheckedSlugRef.current = "";
+      return;
+    }
+    if (!SLUG_REGEX.test(clean)) {
+      setSlugStatus("invalid");
+      setSlugMessage("Use 3–40 lowercase letters, numbers, or hyphens only.");
+      return;
+    }
+    if (lastCheckedSlugRef.current === clean) return;
+
+    setSlugStatus("idle");
+    setSlugMessage("");
+    slugTimerRef.current = setTimeout(() => {
+      void verifySlug(clean);
+    }, 800);
+
+    return () => {
+      if (slugTimerRef.current) {
+        clearTimeout(slugTimerRef.current);
+        slugTimerRef.current = null;
+      }
+    };
   }, [slug, verifySlug]);
+
+  const handleSlugBlur = () => {
+    if (slugTimerRef.current) {
+      clearTimeout(slugTimerRef.current);
+      slugTimerRef.current = null;
+    }
+    void verifySlug(slug);
+  };
 
   const handleNameChange = (value: string) => {
     setName(value);
@@ -219,7 +270,7 @@ export default function OnboardingWizard() {
     setSlug(value.toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 40));
   };
 
-  const handleDetectLocation = () => {
+  const handleDetectLocation = useCallback(() => {
     setLocationFeedback("");
 
     if (typeof navigator === "undefined" || !navigator.geolocation) {
@@ -270,7 +321,16 @@ export default function OnboardingWizard() {
       },
       { enableHighAccuracy: false, timeout: 10_000, maximumAge: 60_000 },
     );
-  };
+  }, []);
+
+  // Automatically trigger location detection on mount by default
+  useEffect(() => {
+    if (hasAutoDetectedRef.current) return;
+    hasAutoDetectedRef.current = true;
+    if (typeof navigator !== "undefined" && navigator.geolocation) {
+      handleDetectLocation();
+    }
+  }, [handleDetectLocation]);
 
   const toggleSport = (sport: SportType) => {
     setAvailableSports((prev) => {
@@ -383,75 +443,119 @@ export default function OnboardingWizard() {
     }
   };
 
-  const validateForm = (): FormErrors => {
+  const validateStep = (step: WizardStep): FormErrors => {
     const nextErrors: FormErrors = {};
-    const cleanName = name.trim();
-    const cleanSlug = slug.trim().toLowerCase();
-    const cleanAddress = address.trim();
-    const cleanCity = city.trim();
-    const cleanEmail = effectiveAdminEmail.trim().toLowerCase();
-    const cleanPhone = effectiveAdminPhone.replace(/\D/g, "");
-    const cleanUpi = upiId.trim();
 
-    if (cleanName.length < 3 || cleanName.length > 80) {
-      nextErrors.name = "Turf name must be between 3 and 80 characters.";
+    if (step === 1) {
+      const cleanName = name.trim();
+      const cleanSlug = slug.trim().toLowerCase();
+      if (cleanName.length < 3 || cleanName.length > 80) {
+        nextErrors.name = "Turf name must be between 3 and 80 characters.";
+      }
+      if (!SLUG_REGEX.test(cleanSlug)) {
+        nextErrors.slug =
+          "Slug must be 3–40 lowercase letters, numbers, or hyphens.";
+      } else if (slugStatus === "unavailable") {
+        nextErrors.slug = "This slug is already taken. Choose another one.";
+      }
     }
-    if (!SLUG_REGEX.test(cleanSlug)) {
-      nextErrors.slug =
-        "Slug must be 3–40 lowercase letters, numbers, or hyphens.";
-    } else if (slugStatus === "unavailable") {
-      nextErrors.slug = "This slug is already taken. Choose another one.";
+
+    if (step === 2) {
+      if (address.trim().length < 3) {
+        nextErrors.address = "Street or area address is required.";
+      }
+      if (city.trim().length < 2) {
+        nextErrors.city = "City is required.";
+      }
     }
-    if (cleanAddress.length < 3) {
-      nextErrors.address = "Street or area address is required.";
+
+    if (step === 3) {
+      if (availableSports.length === 0) {
+        nextErrors.availableSports = "Select at least one sport.";
+      }
+      if (
+        (availableSports.includes("FOOTBALL") && priceFootball <= 0) ||
+        (availableSports.includes("CRICKET") && priceCricket <= 0) ||
+        (availableSports.includes("BADMINTON") && priceBadminton <= 0)
+      ) {
+        nextErrors.pricing =
+          "Enter an hourly price greater than ₹0 for every selected sport.";
+      }
     }
-    if (cleanCity.length < 2) {
-      nextErrors.city = "City is required.";
+
+    if (step === 4) {
+      if (images.length < 1) {
+        nextErrors.images = "Upload at least 1 photo of your turf.";
+      }
     }
-    if (availableSports.length === 0) {
-      nextErrors.availableSports = "Select at least one sport.";
+
+    if (step === 5) {
+      if (closeHour <= openHour) {
+        nextErrors.operatingHours =
+          "Closing hour must be later than opening hour.";
+      }
     }
-    if (!Number.isInteger(courtCount) || courtCount < 1 || courtCount > 20) {
-      nextErrors.courtCount = "Court count must be between 1 and 20.";
+
+    if (step === 6) {
+      const cleanEmail = effectiveAdminEmail.trim().toLowerCase();
+      const cleanPhone = effectiveAdminPhone.replace(/\D/g, "");
+
+      if (!EMAIL_REGEX.test(cleanEmail)) {
+        nextErrors.adminEmail =
+          "Sign in with Google to use your verified admin email.";
+      }
+      if (!PHONE_10_REGEX.test(cleanPhone)) {
+        nextErrors.adminPhone = "Enter a valid 10-digit mobile number.";
+      }
     }
-    if (
-      (availableSports.includes("FOOTBALL") && priceFootball <= 0) ||
-      (availableSports.includes("CRICKET") && priceCricket <= 0) ||
-      (availableSports.includes("BADMINTON") && priceBadminton <= 0)
-    ) {
-      nextErrors.pricing =
-        "Enter an hourly price greater than ₹0 for every selected sport.";
-    }
-    if (images.length < 1) {
-      nextErrors.images = "Upload at least 1 photo of your turf.";
-    }
-    if (!EMAIL_REGEX.test(cleanEmail)) {
-      nextErrors.adminEmail = "Enter a valid admin email address.";
-    }
-    if (!PHONE_10_REGEX.test(cleanPhone)) {
-      nextErrors.adminPhone = "Enter a valid 10-digit mobile number.";
-    }
-    if (!UPI_REGEX.test(cleanUpi)) {
-      nextErrors.upiId = "Enter a valid UPI ID (e.g. myturf@okaxis).";
-    }
-    if (
-      !Number.isFinite(advancePaymentAmount) ||
-      advancePaymentAmount < 0 ||
-      advancePaymentAmount > 50_000
-    ) {
-      nextErrors.advancePaymentAmount =
-        "Advance fee must be between ₹0 and ₹50,000.";
-    }
-    if (closeHour <= openHour) {
-      nextErrors.operatingHours =
-        "Closing hour must be later than opening hour.";
+
+    if (step === 7) {
+      if (!UPI_REGEX.test(upiId.trim())) {
+        nextErrors.upiId = "Enter a valid UPI ID (e.g. myturf@okaxis).";
+      }
     }
 
     return nextErrors;
   };
 
+  const validateForm = (): FormErrors => ({
+    ...validateStep(1),
+    ...validateStep(2),
+    ...validateStep(3),
+    ...validateStep(4),
+    ...validateStep(5),
+    ...validateStep(6),
+    ...validateStep(7),
+  });
+
+  const handleNextStep = () => {
+    const stepErrors = validateStep(currentStep);
+    if (Object.keys(stepErrors).length > 0) {
+      setErrors(stepErrors);
+      return;
+    }
+    setErrors({});
+    setCurrentStep((prev) => Math.min(7, prev + 1) as WizardStep);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
+  const handlePrevStep = () => {
+    setErrors({});
+    setCurrentStep((prev) => Math.max(1, prev - 1) as WizardStep);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+
+    if (currentStep < 7) {
+      handleNextStep();
+      return;
+    }
 
     if (!user) {
       setErrors({
@@ -484,7 +588,7 @@ export default function OnboardingWizard() {
           source: locationSource,
         },
         availableSports,
-        courtCount,
+        courtCount: 1,
         facilities,
         images,
         adminDetails: {
@@ -494,7 +598,7 @@ export default function OnboardingWizard() {
         paymentConfig: {
           upiId: upiId.trim(),
           ...(qrImageUrl ? { qrImageUrl } : {}),
-          advancePaymentAmount,
+          advancePaymentAmount: 0,
         },
         operatingHours: {
           openHour,
@@ -553,9 +657,9 @@ export default function OnboardingWizard() {
               Turf Saved as Unpublished Draft
             </h2>
             <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-300">
-              Your turf profile and {courtCount}{" "}
-              {courtCount === 1 ? "court" : "courts"} are configured at{" "}
+              Your turf profile is configured at{" "}
               <span className="font-mono font-bold">/t/{createdResult.slug}</span>.
+              You can add and manage your courts from the Turf Admin dashboard.
               Public online bookings remain locked until you activate your
               monthly subscription.
             </p>
@@ -624,7 +728,32 @@ export default function OnboardingWizard() {
         </section>
       )}
 
-      <form onSubmit={handleSubmit} noValidate className="space-y-6">
+      <form onSubmit={handleSubmit} noValidate className="space-y-5">
+        {/* Compact Step Indicator */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between text-xs font-bold">
+            <span className="text-zinc-900 dark:text-white">
+              Step {currentStep} of {WIZARD_STEPS.length}
+            </span>
+            <span className="text-zinc-500 dark:text-zinc-400">
+              {WIZARD_STEPS[currentStep - 1]?.title}
+            </span>
+          </div>
+          <div
+            className="w-full h-1.5 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden"
+            role="progressbar"
+            aria-valuenow={currentStep}
+            aria-valuemin={1}
+            aria-valuemax={WIZARD_STEPS.length}
+            aria-label="Onboarding progress"
+          >
+            <div
+              className="h-full bg-lime-500 dark:bg-lime-400 rounded-full transition-all duration-300"
+              style={{ width: `${(currentStep / WIZARD_STEPS.length) * 100}%` }}
+            />
+          </div>
+        </div>
+
         {errors.submit && (
           <div
             role="alert"
@@ -636,6 +765,7 @@ export default function OnboardingWizard() {
         )}
 
         {/* Section 1: Turf Identity & Unique Slug */}
+        {currentStep === 1 && (
         <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-5 sm:p-6 space-y-4">
           <h2 className="text-lg font-black text-zinc-900 dark:text-white">
             1. Turf Name &amp; Booking URL
@@ -688,6 +818,7 @@ export default function OnboardingWizard() {
                   required
                   value={slug}
                   onChange={(e) => handleSlugChange(e.target.value)}
+                  onBlur={handleSlugBlur}
                   placeholder="green-arena"
                   aria-invalid={Boolean(errors.slug)}
                   aria-describedby="turf-slug-status"
@@ -711,8 +842,10 @@ export default function OnboardingWizard() {
             </div>
           </div>
         </section>
+        )}
 
         {/* Section 2: Location */}
+        {currentStep === 2 && (
         <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-5 sm:p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
@@ -847,11 +980,13 @@ export default function OnboardingWizard() {
             </div>
           </div>
         </section>
+        )}
 
-        {/* Section 3: Sports, Courts & Hourly Pricing */}
+        {/* Section 3: Sports & Hourly Pricing */}
+        {currentStep === 3 && (
         <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-5 sm:p-6 space-y-4">
           <h2 className="text-lg font-black text-zinc-900 dark:text-white">
-            3. Sports, Courts &amp; Hourly Pricing
+            3. Sports &amp; Hourly Pricing
           </h2>
 
           <div>
@@ -889,35 +1024,7 @@ export default function OnboardingWizard() {
             )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div>
-              <label
-                htmlFor="turf-court-count"
-                className="block text-sm font-bold text-zinc-800 dark:text-zinc-200 mb-1.5"
-              >
-                Number of Courts *
-              </label>
-              <input
-                id="turf-court-count"
-                type="number"
-                min={1}
-                max={20}
-                value={courtCount}
-                onChange={(e) =>
-                  setCourtCount(Math.max(1, Math.min(20, Number(e.target.value) || 1)))
-                }
-                aria-invalid={Boolean(errors.courtCount)}
-                className="w-full min-h-[44px] rounded-2xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
-              />
-              {errors.courtCount && (
-                <p
-                  role="alert"
-                  className="mt-1 text-xs font-bold text-red-700 dark:text-red-300"
-                >
-                  {errors.courtCount}
-                </p>
-              )}
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
 
             {availableSports.includes("FOOTBALL") && (
               <div>
@@ -986,8 +1093,10 @@ export default function OnboardingWizard() {
             </p>
           )}
         </section>
+        )}
 
         {/* Section 4: Facilities & Turf Photos */}
+        {currentStep === 4 && (
         <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-5 sm:p-6 space-y-5">
           <h2 className="text-lg font-black text-zinc-900 dark:text-white">
             4. Facilities &amp; Turf Photos
@@ -1154,58 +1263,48 @@ export default function OnboardingWizard() {
             )}
           </div>
         </section>
+        )}
 
-        {/* Section 5: Operating Hours, Admin Contact & UPI / QR Setup */}
+        {/* Section 5: Operating Hours & Timezone */}
+        {currentStep === 5 && (
         <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-5 sm:p-6 space-y-4">
           <h2 className="text-lg font-black text-zinc-900 dark:text-white">
-            5. Hours, Admin Contact &amp; Customer UPI Setup
+            5. Operating Hours &amp; Timezone
           </h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div>
-              <label
-                htmlFor="open-hour"
-                className="block text-sm font-bold text-zinc-800 dark:text-zinc-200 mb-1.5"
-              >
-                Opening Hour
-              </label>
-              <select
-                id="open-hour"
-                value={openHour}
-                onChange={(e) => setOpenHour(Number(e.target.value))}
-                className="w-full min-h-[44px] rounded-2xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
-              >
-                {Array.from({ length: 24 }, (_, hour) => (
-                  <option key={hour} value={hour}>
-                    {String(hour).padStart(2, "0")}:00
-                  </option>
-                ))}
-              </select>
-            </div>
+            <HourSelect
+              id="open-hour"
+              label="Opening Hour"
+              value={openHour}
+              options={Array.from({ length: 24 }, (_, hour) => ({
+                value: hour,
+                label: `${String(hour).padStart(2, "0")}:00`,
+              }))}
+              onChange={(nextOpen) => {
+                setOpenHour(nextOpen);
+                if (closeHour <= nextOpen) {
+                  setCloseHour(Math.min(24, nextOpen + 1));
+                }
+              }}
+            />
 
-            <div>
-              <label
-                htmlFor="close-hour"
-                className="block text-sm font-bold text-zinc-800 dark:text-zinc-200 mb-1.5"
-              >
-                Closing Hour
-              </label>
-              <select
-                id="close-hour"
-                value={closeHour}
-                onChange={(e) => setCloseHour(Number(e.target.value))}
-                className="w-full min-h-[44px] rounded-2xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
-              >
-                {Array.from({ length: 24 }, (_, idx) => {
-                  const hour = idx + 1;
-                  return (
-                    <option key={hour} value={hour}>
-                      {hour === 24 ? "24:00 (Midnight)" : `${String(hour).padStart(2, "0")}:00`}
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
+            <HourSelect
+              id="close-hour"
+              label="Closing Hour"
+              value={Math.min(24, closeHour)}
+              options={Array.from({ length: 24 - openHour }, (_, idx) => {
+                const hour = openHour + idx + 1;
+                return {
+                  value: hour,
+                  label:
+                    hour === 24
+                      ? "00:00 (Midnight)"
+                      : `${String(hour).padStart(2, "0")}:00`,
+                };
+              })}
+              onChange={(val) => setCloseHour(val)}
+            />
 
             <div>
               <label
@@ -1237,6 +1336,15 @@ export default function OnboardingWizard() {
               {errors.operatingHours}
             </p>
           )}
+        </section>
+        )}
+
+        {/* Section 6: Admin Contact (Google Email + Phone) */}
+        {currentStep === 6 && (
+        <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-5 sm:p-6 space-y-4">
+          <h2 className="text-lg font-black text-zinc-900 dark:text-white">
+            6. Admin Contact
+          </h2>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
@@ -1244,17 +1352,16 @@ export default function OnboardingWizard() {
                 htmlFor="admin-email"
                 className="block text-sm font-bold text-zinc-800 dark:text-zinc-200 mb-1.5"
               >
-                Admin Contact Email *
+                Admin Email (Google ID)
               </label>
               <input
                 id="admin-email"
                 type="email"
-                required
+                readOnly
                 value={effectiveAdminEmail}
-                onChange={(e) => setAdminEmail(e.target.value)}
-                placeholder="owner@turf.in"
+                placeholder="Sign in with Google above"
                 aria-invalid={Boolean(errors.adminEmail)}
-                className="w-full min-h-[44px] rounded-2xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
+                className="w-full min-h-[44px] rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-800/70 px-3.5 py-2.5 text-sm text-zinc-700 dark:text-zinc-300 cursor-not-allowed focus-visible:outline-none"
               />
               {errors.adminEmail && (
                 <p
@@ -1295,62 +1402,42 @@ export default function OnboardingWizard() {
                 </p>
               )}
             </div>
+          </div>
+        </section>
+        )}
 
-            <div>
-              <label
-                htmlFor="upi-id"
-                className="block text-sm font-bold text-zinc-800 dark:text-zinc-200 mb-1.5"
-              >
-                Customer Booking UPI ID *
-              </label>
-              <input
-                id="upi-id"
-                type="text"
-                required
-                value={upiId}
-                onChange={(e) => setUpiId(e.target.value)}
-                placeholder="greenarena@okaxis"
-                aria-invalid={Boolean(errors.upiId)}
-                className="w-full min-h-[44px] rounded-2xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-3.5 py-2.5 text-sm font-mono text-zinc-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
-              />
-              {errors.upiId && (
-                <p
-                  role="alert"
-                  className="mt-1 text-xs font-bold text-red-700 dark:text-red-300"
-                >
-                  {errors.upiId}
-                </p>
-              )}
-            </div>
+        {/* Section 7: Customer UPI & Payment QR Setup */}
+        {currentStep === 7 && (
+        <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-5 sm:p-6 space-y-4">
+          <h2 className="text-lg font-black text-zinc-900 dark:text-white">
+            7. Customer UPI &amp; QR Setup
+          </h2>
 
-            <div>
-              <label
-                htmlFor="advance-fee"
-                className="block text-sm font-bold text-zinc-800 dark:text-zinc-200 mb-1.5"
+          <div>
+            <label
+              htmlFor="upi-id"
+              className="block text-sm font-bold text-zinc-800 dark:text-zinc-200 mb-1.5"
+            >
+              Customer Booking UPI ID *
+            </label>
+            <input
+              id="upi-id"
+              type="text"
+              required
+              value={upiId}
+              onChange={(e) => setUpiId(e.target.value)}
+              placeholder="greenarena@okaxis"
+              aria-invalid={Boolean(errors.upiId)}
+              className="w-full min-h-[44px] rounded-2xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-3.5 py-2.5 text-sm font-mono text-zinc-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
+            />
+            {errors.upiId && (
+              <p
+                role="alert"
+                className="mt-1 text-xs font-bold text-red-700 dark:text-red-300"
               >
-                Advance Reservation Fee (₹)
-              </label>
-              <input
-                id="advance-fee"
-                type="number"
-                min={0}
-                max={50_000}
-                value={advancePaymentAmount}
-                onChange={(e) =>
-                  setAdvancePaymentAmount(Math.max(0, Number(e.target.value) || 0))
-                }
-                aria-invalid={Boolean(errors.advancePaymentAmount)}
-                className="w-full min-h-[44px] rounded-2xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
-              />
-              {errors.advancePaymentAmount && (
-                <p
-                  role="alert"
-                  className="mt-1 text-xs font-bold text-red-700 dark:text-red-300"
-                >
-                  {errors.advancePaymentAmount}
-                </p>
-              )}
-            </div>
+                {errors.upiId}
+              </p>
+            )}
           </div>
 
           <div className="pt-2 border-t border-zinc-200 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -1408,38 +1495,69 @@ export default function OnboardingWizard() {
             </div>
 
             {(qrImageUrl || generatedUpiPreviewUrl) && (
-              <div className="w-28 h-28 rounded-2xl border border-zinc-200 dark:border-zinc-700 bg-white p-2 shrink-0 flex items-center justify-center relative">
-                <Image
-                  src={qrImageUrl || generatedUpiPreviewUrl}
-                  alt={
-                    qrImageUrl
-                      ? "Uploaded booking QR code"
-                      : "Generated UPI QR preview"
-                  }
-                  width={96}
-                  height={96}
-                  unoptimized
-                  className="object-contain rounded-lg"
-                />
+              <div className="w-28 h-28 rounded-2xl border border-zinc-200 dark:border-zinc-700 bg-white p-2 shrink-0 flex items-center justify-center overflow-hidden">
+                <div className="relative w-full h-full">
+                  <Image
+                    src={qrImageUrl || generatedUpiPreviewUrl}
+                    alt={
+                      qrImageUrl
+                        ? "Uploaded booking QR code"
+                        : "Generated UPI QR preview"
+                    }
+                    fill
+                    unoptimized
+                    className="object-contain rounded-lg"
+                  />
+                </div>
               </div>
             )}
           </div>
         </section>
+        )}
 
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
+        {currentStep === 7 && (
           <p className="text-xs text-zinc-600 dark:text-zinc-300">
             Your turf saves in <strong>unpublished</strong> draft state first.
             Activate your monthly subscription from the Turf Admin dashboard to
             accept public bookings.
           </p>
-          <button
-            type="submit"
-            disabled={submitting || uploadingImages || uploadingQr}
-            className="min-h-[44px] shrink-0 px-7 py-3.5 rounded-2xl bg-[#d9f99d] hover:bg-lime-300 text-zinc-950 font-black text-sm shadow-sm transition-colors disabled:opacity-60 inline-flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
-          >
-            {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-            {submitting ? "Creating Turf..." : "Create Turf Draft"}
-          </button>
+        )}
+
+        <div className="flex items-center justify-between gap-3 pt-2">
+          {currentStep > 1 ? (
+            <button
+              type="button"
+              onClick={handlePrevStep}
+              disabled={submitting}
+              className="min-h-[44px] px-5 py-3 rounded-2xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-900 dark:text-white font-bold text-sm transition-colors disabled:opacity-60 inline-flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Back
+            </button>
+          ) : (
+            <span />
+          )}
+
+          {currentStep < 7 ? (
+            <button
+              type="button"
+              onClick={handleNextStep}
+              disabled={uploadingImages || uploadingQr}
+              className="min-h-[44px] shrink-0 px-7 py-3 rounded-2xl bg-[#d9f99d] hover:bg-lime-300 text-zinc-950 font-black text-sm shadow-sm transition-colors disabled:opacity-60 inline-flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 ml-auto"
+            >
+              Next
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          ) : (
+            <button
+              type="submit"
+              disabled={submitting || uploadingImages || uploadingQr}
+              className="min-h-[44px] shrink-0 px-7 py-3 rounded-2xl bg-[#d9f99d] hover:bg-lime-300 text-zinc-950 font-black text-sm shadow-sm transition-colors disabled:opacity-60 inline-flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 ml-auto"
+            >
+              {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+              {submitting ? "Creating Turf..." : "Create Turf Draft"}
+            </button>
+          )}
         </div>
       </form>
     </div>

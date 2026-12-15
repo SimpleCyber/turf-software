@@ -376,15 +376,9 @@ function AdminDashboardContent() {
     ) {
       list.push("settings");
     }
-    if (
-      effectiveRole === "turf_admin" &&
-      effectivePermissions.canManageSubAdmins
-    ) {
-      list.push("team");
-    }
     list.push("profile");
     return list;
-  }, [effectivePermissions, effectiveRole]);
+  }, [effectivePermissions]);
 
   const effectiveView = allowedViews.includes(view)
     ? view
@@ -646,26 +640,6 @@ function AdminDashboardContent() {
       />
 
       <div className="flex-1 min-w-0 max-w-7xl mx-auto flex flex-col">
-        <header className="px-4 sm:px-6 pt-4 pb-3 border-b border-zinc-200 dark:border-zinc-800 bg-white/80 dark:bg-zinc-900/80 backdrop-blur-sm flex flex-wrap items-center justify-between gap-2">
-          <div className="min-w-0">
-            <p className="text-[11px] font-black uppercase tracking-wider text-lime-700 dark:text-lime-400">
-              {effectiveRole === "turf_admin"
-                ? "Primary Turf Admin"
-                : "Sub-Admin Workspace"}
-            </p>
-            <h1 className="text-lg sm:text-xl font-black text-zinc-900 dark:text-white truncate">
-              {effectiveTurf?.name ||
-                activeMembership?.turfName ||
-                "Turf Dashboard"}
-            </h1>
-          </div>
-          <div className="flex items-center gap-2 text-xs font-bold text-zinc-600 dark:text-zinc-300">
-            <span className="px-2.5 py-1 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 truncate max-w-[180px]">
-              {userData?.name || user?.email}
-            </span>
-          </div>
-        </header>
-
         <main className="flex-1 flex flex-col min-w-0">
           {/* Subscription & Publication Banner (rendered only for matched active turf) */}
           {effectiveTurf && (
@@ -759,8 +733,15 @@ function AdminDashboardContent() {
             activeTurfId && (
               <AdminGroundsManager
                 turfId={activeTurfId}
+                turf={effectiveTurf}
                 courts={courts}
                 loading={effectiveSettingsLoading || courtsLoading}
+                canManageSettings={effectivePermissions.canManageSettings}
+                canManageQrUpi={effectivePermissions.canManageQrUpi}
+                onTurfUpdated={(updatedTurf) => {
+                  setTurf(updatedTurf);
+                  void refreshAuthData();
+                }}
                 onRefresh={async () => {
                   await Promise.all([refreshCourts(), loadTurfDetails()]);
                 }}
@@ -783,19 +764,19 @@ function AdminDashboardContent() {
               />
             )}
 
-          {effectiveView === "team" &&
-            effectiveRole === "turf_admin" &&
-            effectivePermissions.canManageSubAdmins &&
-            effectiveTurf && (
-              <SubAdminManager
-                turfId={effectiveTurf.id}
-                turfName={effectiveTurf.name}
-              />
-            )}
-
           {effectiveView === "profile" && (
-            <div className="px-4 sm:px-6 pt-6 pb-20">
-              <ProfileView />
+            <div className="space-y-6 pb-20">
+              <div className="px-4 sm:px-6 pt-6">
+                <ProfileView />
+              </div>
+              {effectiveRole === "turf_admin" &&
+                effectivePermissions.canManageSubAdmins &&
+                effectiveTurf && (
+                  <SubAdminManager
+                    turfId={effectiveTurf.id}
+                    turfName={effectiveTurf.name}
+                  />
+                )}
             </div>
           )}
         </main>

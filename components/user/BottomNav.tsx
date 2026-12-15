@@ -24,8 +24,8 @@ export default function BottomNav({ view, setView }: BottomNavProps) {
 
   return (
     <nav
-      aria-label="Mobile player navigation"
-      className="md:hidden fixed bottom-5 left-1/2 -translate-x-1/2 w-[92%] max-w-sm z-40"
+      aria-label="Player navigation"
+      className="fixed bottom-5 left-1/2 -translate-x-1/2 w-[92%] max-w-sm z-40"
     >
       <div className="bg-white dark:bg-zinc-900 rounded-[28px] p-1.5 flex justify-between items-center shadow-2xl border border-zinc-200 dark:border-zinc-800">
         {items.map((item) => {

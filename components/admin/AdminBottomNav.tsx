@@ -9,7 +9,6 @@ import {
   PlusCircle,
   Settings,
   User,
-  Users,
 } from "lucide-react";
 import type { AdminTurfAccess } from "@/contexts/AuthContext";
 
@@ -18,7 +17,6 @@ export type AdminView =
   | "calendar"
   | "courts"
   | "settings"
-  | "team"
   | "profile";
 
 type NavItem = {
@@ -38,7 +36,6 @@ const NAV_ITEMS: NavItem[] = [
     icon: LayoutGrid,
   },
   { id: "settings", label: "Settings", shortLabel: "Settings", icon: Settings },
-  { id: "team", label: "Sub-Admins", shortLabel: "Team", icon: Users },
   { id: "profile", label: "Profile", shortLabel: "Profile", icon: User },
 ];
 
@@ -178,9 +175,9 @@ export default function AdminBottomNav({
   return (
     <nav
       aria-label="Mobile admin navigation"
-      className="lg:hidden fixed bottom-4 left-1/2 -translate-x-1/2 w-[calc(100%-24px)] max-w-md z-40"
+      className="lg:hidden fixed bottom-5 left-1/2 -translate-x-1/2 w-[92%] max-w-md z-40"
     >
-      <div className="bg-white/95 dark:bg-zinc-900/95 rounded-[28px] p-1.5 flex justify-between items-center gap-1 shadow-2xl border border-zinc-200 dark:border-zinc-800 backdrop-blur-md">
+      <div className="bg-white dark:bg-zinc-900 rounded-[28px] p-1.5 flex justify-between items-center shadow-2xl border border-zinc-200 dark:border-zinc-800">
         {visibleItems.map((item) => {
           const Icon = item.icon;
           const active = view === item.id;
@@ -190,10 +187,11 @@ export default function AdminBottomNav({
               type="button"
               onClick={() => setView(item.id)}
               title={item.label}
+              aria-label={item.label}
               aria-current={active ? "page" : undefined}
-              className={`flex-1 min-h-[48px] flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-[22px] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 ${
+              className={`flex-1 min-h-[48px] flex flex-col items-center justify-center gap-0.5 py-2 px-1 rounded-[22px] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-600 ${
                 active
-                  ? "bg-zinc-900 dark:bg-[#d9f99d] text-lime-300 dark:text-zinc-950 shadow-md"
+                  ? "bg-[#1e293b] text-lime-400 shadow-md"
                   : "text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
               }`}
             >
