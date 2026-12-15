@@ -274,7 +274,7 @@ export default function HomePage() {
     };
   }, [view, user, loadUserHistory]);
 
-  if (!authLoading && user && (isSuperAdmin || adminTurfs.length > 0)) {
+  if (authLoading || (user && (isSuperAdmin || adminTurfs.length > 0))) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#f8fafc] dark:bg-zinc-950">
         <Loader2 className="w-8 h-8 text-lime-600 animate-spin" />
