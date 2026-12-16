@@ -83,6 +83,12 @@ export default function RootLayout({
   return (
     <html lang="en">
       <head>
+        <link rel="preconnect" href="https://res.cloudinary.com" crossOrigin="" />
+        <link rel="dns-prefetch" href="https://res.cloudinary.com" />
+        <link rel="preconnect" href="https://turf-1613f.firebaseapp.com" crossOrigin="" />
+        <link rel="dns-prefetch" href="https://turf-1613f.firebaseapp.com" />
+        <link rel="preconnect" href="https://apis.google.com" crossOrigin="" />
+        <link rel="dns-prefetch" href="https://apis.google.com" />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{

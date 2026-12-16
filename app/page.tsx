@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
   Building2,
@@ -11,11 +12,22 @@ import type { Booking, TurfSummaryCard } from "./types";
 import { DEFAULT_TURF_IMAGE } from "./constants";
 import BottomNav from "@/components/user/BottomNav";
 import HomeView from "@/components/user/HomeView";
-import HistoryView from "@/components/user/HistoryView";
-import ProfileView from "@/components/ProfileView";
-import LoginModal from "@/components/LoginModal";
-import PhoneModal from "@/components/user/PhoneModal";
-import ReviewModal from "@/components/ReviewModal";
+
+const HistoryView = dynamic(() => import("@/components/user/HistoryView"), {
+  ssr: false,
+});
+const ProfileView = dynamic(() => import("@/components/ProfileView"), {
+  ssr: false,
+});
+const LoginModal = dynamic(() => import("@/components/LoginModal"), {
+  ssr: false,
+});
+const PhoneModal = dynamic(() => import("@/components/user/PhoneModal"), {
+  ssr: false,
+});
+const ReviewModal = dynamic(() => import("@/components/ReviewModal"), {
+  ssr: false,
+});
 import { useAuth } from "@/contexts/AuthContext";
 import { useRecentTurfs } from "@/hooks/useRecentTurfs";
 import { getPublishedTurfs } from "@/services/turfService";

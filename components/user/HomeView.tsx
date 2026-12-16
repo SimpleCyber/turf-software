@@ -98,32 +98,6 @@ export default function HomeView({
         </div>
       </section>
 
-      {/* Recently Visited Turfs */}
-      {(recentLoading || recentTurfs.length > 0) && (
-        <section aria-labelledby="recent-turfs-heading" className="space-y-3">
-          <h2
-            id="recent-turfs-heading"
-            className="text-lg font-black text-zinc-900 dark:text-white"
-          >
-            Recently Visited
-          </h2>
-
-          {recentLoading ? (
-            <div className="flex gap-4 overflow-x-auto no-scrollbar pb-2" aria-busy="true">
-              {[1, 2, 3].map((i) => (
-                <TurfCardSkeleton key={i} compact />
-              ))}
-            </div>
-          ) : (
-            <div className="flex gap-4 overflow-x-auto no-scrollbar pb-2">
-              {recentTurfs.slice(0, 8).map((turf) => (
-                <TurfCard key={turf.turfId} turf={turf} compact />
-              ))}
-            </div>
-          )}
-        </section>
-      )}
-
       {/* Published Turfs */}
       <section aria-labelledby="published-turfs-heading" className="space-y-3">
         <div className="flex items-center justify-between gap-3">
@@ -177,8 +151,12 @@ export default function HomeView({
         ) : (
           <>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-              {publishedTurfs.map((turf) => (
-                <TurfCard key={turf.turfId} turf={turf} />
+              {publishedTurfs.map((turf, idx) => (
+                <TurfCard
+                  key={turf.turfId}
+                  turf={turf}
+                  priority={idx === 0}
+                />
               ))}
             </div>
 
@@ -204,6 +182,32 @@ export default function HomeView({
           </>
         )}
       </section>
+
+      {/* Recently Visited Turfs (rendered below Published Turfs to prevent CLS) */}
+      {(recentLoading || recentTurfs.length > 0) && (
+        <section aria-labelledby="recent-turfs-heading" className="space-y-3">
+          <h2
+            id="recent-turfs-heading"
+            className="text-lg font-black text-zinc-900 dark:text-white"
+          >
+            Recently Visited
+          </h2>
+
+          {recentLoading ? (
+            <div className="flex gap-4 overflow-x-auto no-scrollbar pb-2" aria-busy="true">
+              {[1, 2, 3].map((i) => (
+                <TurfCardSkeleton key={i} compact />
+              ))}
+            </div>
+          ) : (
+            <div className="flex gap-4 overflow-x-auto no-scrollbar pb-2">
+              {recentTurfs.slice(0, 8).map((turf) => (
+                <TurfCard key={turf.turfId} turf={turf} compact />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }

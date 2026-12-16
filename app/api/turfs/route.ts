@@ -39,7 +39,11 @@ export async function GET(request: Request) {
     const q = searchParams.get("q")?.trim() || null;
 
     const result = await getPublishedTurfsPage({ limit, cursor, q });
-    return NextResponse.json(result);
+    return NextResponse.json(result, {
+      headers: {
+        "Cache-Control": "public, s-maxage=30, stale-while-revalidate=120",
+      },
+    });
   } catch (error) {
     return toErrorResponse(error);
   }

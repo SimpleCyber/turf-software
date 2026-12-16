@@ -52,7 +52,7 @@ export function HelpDeckWidget() {
   }, [user, userData, isAdmin, isSuperAdmin]);
 
   return (
-    <Script id="helpdeck-widget" strategy="afterInteractive">{`
+    <Script id="helpdeck-widget" strategy="lazyOnload">{`
       window.HELPDECK_WEBSITE_ID = "ws_1797105003641_zakvqr9wu";
       window.HELPDECK_OWNER_ID = "c77uN9hZnAd7NUCxmcspVJxPapm1";
       window.HELPDECK_SETTINGS = {

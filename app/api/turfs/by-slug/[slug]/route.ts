@@ -39,7 +39,14 @@ export async function GET(
     }
 
     const { turf, courts } = await getTurfWithCourts(turfId);
-    return NextResponse.json({ turf: toPublicTurfProjection(turf, courts) });
+    return NextResponse.json(
+      { turf: toPublicTurfProjection(turf, courts) },
+      {
+        headers: {
+          "Cache-Control": "public, s-maxage=30, stale-while-revalidate=120",
+        },
+      },
+    );
   } catch (error) {
     return toErrorResponse(error);
   }

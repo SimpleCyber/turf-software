@@ -8,14 +8,25 @@ import { DEFAULT_TURF_IMAGE, SPORT_DISPLAY_META } from "@/app/constants";
 type TurfCardProps = {
   turf: TurfSummaryCard;
   compact?: boolean;
+  priority?: boolean;
 };
+
+function optimizeCoverUrl(url: string): string {
+  if (!url || !url.includes("res.cloudinary.com/")) return url;
+  if (url.includes("/image/upload/f_auto")) return url;
+  return url.replace("/image/upload/", "/image/upload/f_auto,q_auto,w_720,c_limit/");
+}
 
 /**
  * Accessible multi-tenant turf card rendered as a native `<Link>` to `/t/[slug]`.
  * Displays turf cover image, name, city, sports badges, starting hourly price, and Book Now CTA.
  */
-export default function TurfCard({ turf, compact = false }: TurfCardProps) {
-  const coverSrc = turf.coverImage || DEFAULT_TURF_IMAGE;
+export default function TurfCard({
+  turf,
+  compact = false,
+  priority = false,
+}: TurfCardProps) {
+  const coverSrc = optimizeCoverUrl(turf.coverImage || DEFAULT_TURF_IMAGE);
   const href = `/t/${encodeURIComponent(turf.slug)}`;
 
   return (
@@ -30,6 +41,11 @@ export default function TurfCard({ turf, compact = false }: TurfCardProps) {
         <img
           src={coverSrc}
           alt={turf.name}
+          width={640}
+          height={360}
+          loading={priority ? "eager" : "lazy"}
+          decoding={priority ? "sync" : "async"}
+          fetchPriority={priority ? "high" : "auto"}
           className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
         />
         <div className="absolute bottom-2.5 left-2.5 flex flex-wrap gap-1.5">
