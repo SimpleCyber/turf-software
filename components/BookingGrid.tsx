@@ -167,11 +167,7 @@ export default function BookingGrid({
               return (
                 <div
                   key={hour}
-                  className={`h-20 border-b border-zinc-100 dark:border-zinc-800/50 relative ${
-                    isPastHour
-                      ? "bg-zinc-100/70 dark:bg-zinc-900/40 opacity-60"
-                      : ""
-                  }`}
+                  className="h-20 border-b border-zinc-100 dark:border-zinc-800/50 relative"
                 >
                   <div className="absolute inset-0 flex">
                     {courts.map((court, idx) => (
@@ -185,13 +181,13 @@ export default function BookingGrid({
                             : `Book ${court.name} starting at ${formattedHour}`
                         }
                         onClick={() => !isPastHour && onSlotClick?.(hour, court.id)}
-                        className={`flex-1 h-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-lime-600 ${
+                        className={`flex-1 h-full overflow-hidden transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-lime-600 ${
                           idx > 0
-                            ? "border-l border-zinc-100 dark:border-zinc-800/50"
+                            ? "border-l border-zinc-200/80 dark:border-zinc-800/70"
                             : ""
                         } ${
                           isPastHour
-                            ? "cursor-not-allowed"
+                            ? "cursor-not-allowed bg-zinc-100/70 dark:bg-zinc-900/40 bg-[repeating-linear-gradient(-45deg,transparent,transparent_8px,rgba(161,161,170,0.16)_8px,rgba(161,161,170,0.16)_9px)] dark:bg-[repeating-linear-gradient(-45deg,transparent,transparent_8px,rgba(255,255,255,0.08)_8px,rgba(255,255,255,0.08)_9px)]"
                             : "hover:bg-lime-50/70 dark:hover:bg-zinc-900/50 cursor-pointer"
                         }`}
                       />
