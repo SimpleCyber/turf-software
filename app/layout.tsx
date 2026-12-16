@@ -25,9 +25,6 @@ export const metadata: Metadata = {
   },
   description:
     "Discover and book Football, Cricket, and Badminton turfs online with instant slot availability, UPI payments, and self-serve venue management.",
-  alternates: {
-    canonical: "/",
-  },
   openGraph: {
     title: "TurfFlow | Multi-Tenant Sports Turf Booking Platform",
     description:
